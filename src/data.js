@@ -1,0 +1,213 @@
+// Contenu du jeu : univers, personnages, biens, missions, quiz.
+const REGION = "Côte d'Oriane";
+const TOWN = 'Sainte-Ondine';
+const CAPITAL = 'Verdance';
+const SAVE_KEY = 'mdb-greenbull-save-v1';
+const SAVE_MANUAL = 'mdb-greenbull-manual-v1';
+
+// Palettes des sprites (peau, cheveux, haut, bas, chaussures, accessoire)
+const PALS = {
+  hero0: { skin: '#f1c49a', hair: '#3b2a20', shirt: '#2e8b6e', pants: '#2b3550', shoes: '#1d1d24', acc: '#f2c94c' },
+  hero1: { skin: '#d9a273', hair: '#1c1c1c', shirt: '#c0392b', pants: '#3b3b48', shoes: '#1d1d24', acc: '#f2c94c' },
+  hero2: { skin: '#f6d7bd', hair: '#c9772f', shirt: '#2f6fb3', pants: '#4a3f35', shoes: '#1d1d24', acc: '#f2c94c', long: true },
+  marc: { skin: '#e8b88f', hair: '#8a8a8a', shirt: '#1f5f4b', pants: '#202830', shoes: '#111', acc: '#e7c35a' },
+  sophie: { skin: '#f0c9a5', hair: '#6b3f1f', shirt: '#7d3c98', pants: '#2c2c3a', shoes: '#111', long: true },
+  claire: { skin: '#f3d2b5', hair: '#e2c26b', shirt: '#ececec', pants: '#2a2f45', shoes: '#111', long: true },
+  nadia: { skin: '#c98d62', hair: '#1a1210', shirt: '#d35400', pants: '#2d2d2d', shoes: '#111', long: true },
+  lea: { skin: '#f0c9a5', hair: '#111', shirt: '#16a085', pants: '#333', shoes: '#111', long: true },
+  paul: { skin: '#e6b48a', hair: '#5b4636', shirt: '#f39c12', pants: '#38506b', shoes: '#3a2a1a' },
+  sandrine: { skin: '#f3d2b5', hair: '#b03a2e', shirt: '#e91e63', pants: '#222', shoes: '#111', long: true },
+  kevin: { skin: '#e9be98', hair: '#e0b050', shirt: '#3498db', pants: '#1f2a44', shoes: '#fff' },
+  tardieu: { skin: '#e8c3a0', hair: '#d8d8d8', shirt: '#2c2c2c', pants: '#2c2c2c', shoes: '#111' },
+  bertrand: { skin: '#eac09a', hair: '#4a4a4a', shirt: '#34495e', pants: '#2c3e50', shoes: '#111' },
+  juliette: { skin: '#f6d7bd', hair: '#5a2d0c', shirt: '#8e44ad', pants: '#222', shoes: '#111', long: true },
+  cerfa: { skin: '#eec7a4', hair: '#9b9b9b', shirt: '#95a5a6', pants: '#555', shoes: '#111', long: true },
+  momo: { skin: '#b9825a', hair: '#111', shirt: '#f1c40f', pants: '#2e4053', shoes: '#5a3a1a' },
+  jojo: { skin: '#eab68c', hair: '#7a4a2a', shirt: '#7f8c8d', pants: '#5d6d7e', shoes: '#5a3a1a' },
+  batiplus: { skin: '#e3b18a', hair: '#333', shirt: '#e67e22', pants: '#1c2833', shoes: '#111' },
+  elecpro: { skin: '#f0c9a5', hair: '#2c1a0e', shirt: '#2980b9', pants: '#1c2833', shoes: '#111' },
+  hugo: { skin: '#f0c9a5', hair: '#111', shirt: '#2c3e50', pants: '#7f8c8d', shoes: '#c0392b', acc: '#c0392b' },
+  massif: { skin: '#e3a98a', hair: '#ddd', shirt: '#1b1b1b', pants: '#1b1b1b', shoes: '#111', acc: '#d4af37' },
+  boulangere: { skin: '#f3d2b5', hair: '#a0522d', shirt: '#fdfdfd', pants: '#c0392b', shoes: '#111', long: true },
+  vieux: { skin: '#e8c3a0', hair: '#eee', shirt: '#6d4c41', pants: '#3e2723', shoes: '#111' },
+  ado: { skin: '#d9a273', hair: '#222', shirt: '#27ae60', pants: '#2c3e50', shoes: '#fff' },
+  dame: { skin: '#f1c49a', hair: '#555', shirt: '#c0392b', pants: '#34495e', shoes: '#111', long: true },
+  recours: { skin: '#e8c3a0', hair: '#ccc', shirt: '#556b2f', pants: '#3e3e3e', shoes: '#111' },
+  vendeur: { skin: '#e9be98', hair: '#6b4a2a', shirt: '#8d6e63', pants: '#37474f', shoes: '#111' },
+};
+
+const CONTACTS = {
+  marc: { name: 'Marc Taurel', role: 'Coach Greenbull', where: 'greenbull', pal: 'marc' },
+  sophie: { name: 'Sophie Merle', role: 'MDB confirmée (Greenbull)', where: 'greenbull', pal: 'sophie' },
+  claire: { name: 'Claire Vidal', role: 'Investisseuse du réseau Greenbull', where: 'cafe', pal: 'claire' },
+  nadia: { name: 'Nadia Benali', role: 'Courtière en crédit', where: 'cafe', pal: 'nadia' },
+  lea: { name: 'Léa Costa', role: 'Architecte', where: 'cafe', pal: 'lea' },
+  paul: { name: 'Paul Borne', role: 'Géomètre-expert', where: 'cafe', pal: 'paul' },
+  sandrine: { name: 'Sandrine Lagarde', role: 'Agente, Agence du Port', where: 'port', pal: 'sandrine' },
+  kevin: { name: 'Kévin Morel', role: 'Agent, Immo Express', where: 'express', pal: 'kevin' },
+  tardieu: { name: 'Maître Tardieu', role: 'Notaire', where: 'notaire', pal: 'tardieu' },
+  bertrand: { name: 'Bertrand Prudent', role: "Banquier, Crédit d'Oriane", where: 'banque', pal: 'bertrand' },
+  juliette: { name: 'Juliette Bilan', role: 'Expert-comptable', where: 'compta', pal: 'juliette' },
+  cerfa: { name: 'Mme Cerfa', role: "Service de l'urbanisme", where: 'mairie', pal: 'cerfa' },
+  momo: { name: 'Momo Rénov', role: "Artisan tous corps d'état", where: 'brico', pal: 'momo',
+    art: { mult: 1, fiab: 0.85, speed: 1, lots: ['go', 'so', 'fin', 'vrd'] } },
+  jojo: { name: 'Jojo Bricole', role: 'Artisan pas cher… et insaisissable', where: 'brico', pal: 'jojo',
+    art: { mult: 0.8, fiab: 0.55, speed: 0.85, lots: ['go', 'so', 'fin'] } },
+  batiplus: { name: 'Batiplus SARL', role: 'Entreprise générale', where: 'brico', pal: 'batiplus',
+    art: { mult: 1.2, fiab: 0.97, speed: 1.15, lots: ['go', 'so', 'fin', 'vrd'] } },
+  elecpro: { name: "Élec'Pro", role: 'Électricité, plomberie', where: 'brico', pal: 'elecpro',
+    art: { mult: 1.05, fiab: 0.95, speed: 1.2, lots: ['so'] } },
+};
+const ARTISANS = ['momo', 'jojo', 'batiplus', 'elecpro'];
+
+const LOTS = {
+  go: { name: 'Gros œuvre, démolition', share: 0.4 },
+  so: { name: 'Électricité, plomberie', share: 0.35 },
+  fin: { name: 'Finitions, peinture, sols', share: 0.25 },
+  vrd: { name: 'Viabilisation (réseaux)', share: 1 },
+};
+
+const PROFILES = {
+  investisseur: { label: 'Investisseur lassé de la gestion', weak: ['dvf', 'dpe'], resist: ['ecoute'],
+    hint: 'Il raisonne en rendement : parle-lui chiffres.' },
+  succession: { label: 'Succession, trois héritiers', weak: ['rapide', 'ecoute', 'travaux'], resist: ['dvf', 'ancrage'],
+    hint: 'Les héritiers veulent solder vite, sans se fâcher entre eux.' },
+  divorce: { label: 'Divorce en cours', weak: ['rapide', 'dvf'], resist: ['ecoute'],
+    hint: 'Il faut vendre vite pour partager.' },
+  mutation: { label: 'Mutation professionnelle', weak: ['rapide', 'travaux'], resist: [],
+    hint: 'Elle part dans deux mois : la date compte plus que le prix.' },
+  retraite: { label: 'Couple de retraités', weak: ['ecoute', 'travaux'], resist: ['ancrage', 'dvf'],
+    hint: 'Attachés à leur maison : le respect avant tout.' },
+};
+
+const MOVES = {
+  ecoute: { name: 'Écoute active', pp: 3, desc: 'Comprendre la motivation du vendeur. Regagne de la crédibilité.' },
+  dvf: { name: 'Comparables DVF', pp: 2, desc: 'Les ventes réelles du quartier (base publique DVF).' },
+  travaux: { name: 'Chiffrage travaux', pp: 2, desc: 'Un chiffrage précis des travaux. Nécessite une visite.' },
+  dpe: { name: 'Argument DPE', pp: 1, desc: 'Une passoire F ou G est interdite à la location (G depuis 2025).' },
+  rapide: { name: 'Achat rapide, sans prêt', pp: 1, desc: 'Signer vite et sans condition de prêt. Puissant mais risqué.' },
+  ancrage: { name: 'Offre d\'ancrage basse', pp: 1, desc: 'Gros impact, mais peut vexer le vendeur.' },
+  agent: { name: "Appui de l'agent", pp: 1, desc: "L'agent (confiance 2+) défend ton offre." },
+};
+
+// États du bien
+const ETATS = {
+  bon: { label: 'Bon état', dmg: 4 },
+  rafraichir: { label: 'À rafraîchir', dmg: 14 },
+  renover: { label: 'À rénover', dmg: 22 },
+  gros: { label: 'Gros travaux', dmg: 28 },
+};
+
+// Biens de la V1. Prix au m² = valeur de marché dans l'état de sortie.
+const PROPS = {
+  studio: {
+    name: 'Studio rue des Mouettes', short: 'Studio des Mouettes', building: 'p_studio', agency: 'port',
+    type: 'Studio au 2e étage', surface: 28, terrain: 0, etat: 'rafraichir', dpe: 'F', zone: 'UA', abf: false,
+    ask: 69000, floor: 0.85, seller: { name: 'M. Garnier', profile: 'investisseur', pal: 'vendeur' }, expire: 60,
+    visite: "Cuisine des années 90, moquette fatiguée, fenêtres simple vitrage. La structure est saine. Le locataire est parti, l'appartement est vide.",
+    strats: [
+      { id: 'revente', label: "Revente en l'état", days: 0, units: [{ label: 'Studio', surface: 28, m2: 2350 }], tva: 'exo' },
+      { id: 'rafraichir', label: 'Rafraîchissement + revente', travauxM2: 350, days: 25, lots: ['fin'],
+        units: [{ label: 'Studio rafraîchi', surface: 28, m2: 3300 }], tva: 'exo' },
+      { id: 'renov', label: 'Rénovation complète + revente', travauxM2: 900, days: 60, lots: ['go', 'so', 'fin'],
+        units: [{ label: 'Studio rénové', surface: 28, m2: 3450 }], tva: 'exo' },
+    ],
+  },
+  arcades: {
+    name: 'T3 résidence Les Arcades', short: 'T3 Les Arcades', building: 'p_arcades', agency: 'express',
+    type: 'T3 au 1er étage avec balcon', surface: 68, terrain: 0, etat: 'bon', dpe: 'D', zone: 'UB', abf: false,
+    ask: 139000, floor: 0.82, seller: { name: 'M. Lemaire', profile: 'divorce', pal: 'vendeur' }, expire: 25,
+    visite: "Appartement propre, déco datée. Le vendeur répète qu'il « faut que ça aille vite ». Les prix DVF de la résidence tournent autour de 2 250 €/m².",
+    strats: [
+      { id: 'revente', label: "Revente en l'état", days: 0, units: [{ label: 'T3', surface: 68, m2: 2250 }], tva: 'exo' },
+      { id: 'rafraichir', label: 'Rafraîchissement + revente', travauxM2: 300, days: 25, lots: ['fin'],
+        units: [{ label: 'T3 rafraîchi', surface: 68, m2: 2550 }], tva: 'exo' },
+    ],
+  },
+  pons: {
+    name: 'Maison Veuve Pons', short: 'Maison Pons', building: 'p_pons', agency: null, offMarket: true,
+    type: 'Maison de 95 m² sur 300 m² de terrain', surface: 95, terrain: 300, etat: 'gros', dpe: 'G', zone: 'UB', abf: false,
+    ask: 158000, floor: 0.8, seller: { name: 'Famille Pons', profile: 'succession', pal: 'dame' },
+    visite: "Toiture à reprendre, électricité d'origine, salle de bain des années 70. Le terrain est joli et la rue calme. Les trois héritiers vivent loin.",
+    strats: [
+      { id: 'revente', label: "Revente en l'état (marchand de liste)", days: 0, units: [{ label: 'Maison', surface: 95, m2: 1750 }], tva: 'exo' },
+      { id: 'renov', label: 'Rénovation complète + revente', travauxM2: 850, days: 120, lots: ['go', 'so', 'fin'],
+        units: [{ label: 'Maison rénovée', surface: 95, m2: 3000 }], tva: 'exo' },
+      { id: 'lourde', label: 'Remise à neuf lourde (+ de 2/3 du second œuvre)', travauxM2: 1250, days: 150, lots: ['go', 'so', 'fin'],
+        units: [{ label: 'Maison « neuve »', surface: 95, m2: 3150 }], tva: 'totale' },
+    ],
+  },
+  four: {
+    name: 'Maison de ville rue du Four', short: 'Maison rue du Four', building: 'p_four', agency: 'express',
+    type: 'Maison de ville de 140 m² sur 3 niveaux', surface: 140, terrain: 0, etat: 'renover', dpe: 'E', zone: 'UA', abf: true,
+    ask: 215000, floor: 0.88, seller: { name: 'Mme Ferrand', profile: 'mutation', pal: 'dame' },
+    visite: "Trois niveaux de 45 m² environ, un escalier central, deux entrées possibles. La façade donne sur l'église : on est aux abords d'un monument historique, l'ABF sera consulté.",
+    strats: [
+      { id: 'revente', label: "Revente en l'état", days: 0, units: [{ label: 'Maison', surface: 140, m2: 1650 }], tva: 'exo' },
+      { id: 'renov', label: 'Rénovation en maison familiale', travauxM2: 800, days: 120, lots: ['go', 'so', 'fin'],
+        units: [{ label: 'Maison rénovée', surface: 140, m2: 2450 }], tva: 'exo' },
+      { id: 'lots2', label: 'Division en 2 appartements', needsPLU: true, urba: 'DP', travauxM2: 950, days: 140, lots: ['go', 'so', 'fin'],
+        extras: [{ label: 'Plans de Léa (architecte)', amount: 2000, when: 'avant', who: 'lea' }, { label: 'Création des compteurs', amount: 6000, when: 'apres' }],
+        units: [{ label: 'T3 rez-de-chaussée', surface: 70, m2: 3150 }, { label: 'T3 étage', surface: 70, m2: 3150 }], tva: 'exo' },
+      { id: 'lots3', label: 'Division en 3 appartements', needsPLU: true, urba: 'DP', travauxM2: 1050, days: 160, lots: ['go', 'so', 'fin'],
+        extras: [{ label: 'Plans de Léa (architecte)', amount: 2500, when: 'avant', who: 'lea' }, { label: 'Création des compteurs', amount: 9000, when: 'apres' },
+          { label: 'Garage voisin (1 place exigée par le PLU)', amount: 15000, when: 'apres' }],
+        units: [{ label: 'T2 rez-de-chaussée', surface: 45, m2: 3600 }, { label: 'T2 1er étage', surface: 45, m2: 3600 }, { label: 'T3 duplex + garage', surface: 50, m2: 3400 }], tva: 'exo' },
+    ],
+  },
+  pins: {
+    name: 'Villa du chemin des Pins', short: 'Villa des Pins', building: 'p_pins', agency: 'port', boss: true,
+    type: 'Maison de 110 m² sur 1 500 m² de terrain', surface: 110, terrain: 1500, etat: 'bon', dpe: 'D', zone: 'UB', abf: false,
+    ask: 295000, floor: 0.9, seller: { name: 'M. et Mme Roux', profile: 'retraite', pal: 'vieux' },
+    visite: "Belle maison entretenue au milieu d'un immense jardin. Le fond de parcelle, 600 m² le long du chemin, pourrait devenir un terrain à bâtir. Un 4×4 noir aux couleurs de Bétonix est garé devant.",
+    strats: [
+      { id: 'revente', label: "Revente en l'état", days: 0, units: [{ label: 'Villa + 1 500 m²', surface: 110, m2: 2750 }], tva: 'exo' },
+      { id: 'parcel', label: 'Division parcellaire (terrain à bâtir de 600 m²)', needsPLU: true, urba: 'DPdiv', travauxFixe: 14000, days: 40, lots: ['vrd'],
+        extras: [{ label: 'Bornage du géomètre', amount: 2800, when: 'avant', who: 'paul' }],
+        units: [{ label: 'Maison sur 900 m²', surface: 110, m2: 2600 }, { label: 'Terrain à bâtir de 600 m²', fixe: 95000, terrain: true }], tva: 'marge_terrain' },
+    ],
+  },
+};
+
+// Bâtiments vides pour les annonces générées (jeu libre)
+const SLOTS = ['s_a', 's_b', 's_c', 's_d'];
+
+const PLU = {
+  UA: "Zone UA (centre ancien) : construction à l'alignement, hauteur limitée à R+2. Stationnement : 1 place par logement créé au-delà du 2e. Aux abords de l'église, l'Architecte des Bâtiments de France (ABF) donne son avis et l'instruction prend un mois de plus.",
+  UB: 'Zone UB (pavillonnaire) : emprise au sol de 40 % maximum, recul de 4 m depuis la voie. La division en terrain à bâtir est possible avec une déclaration préalable si aucune voie commune n\'est créée.',
+};
+
+const MISSIONS = {
+  m1: { title: "Te présenter à l'incubateur Greenbull", desc: "Marc t'attend à l'incubateur, au nord du village." },
+  m2: { title: 'Réseau : rencontrer 3 professionnels', desc: 'Le Café du Commerce, Brico Sud et les agences sont pleins de pros. Présente-toi.' },
+  m3: { title: 'Apport d\'affaires : un T2 pour Sophie', desc: "Sophie cherche un T2 à rénover à moins de 110 000 €. Demande à Immo Express, puis présente-lui le bien à l'incubateur." },
+  m4: { title: "S'immatriculer comme marchand de biens", desc: 'Au Cabinet Bilan, Juliette peut créer ton entreprise individuelle (EI). Elle te donne droit aux frais de notaire réduits.' },
+  m5: { title: 'Première opération : acheter, valoriser, revendre', desc: "Trouve un bien, fais ton bilan, négocie, signe le compromis, finance-toi et revends-le avec une marge." },
+  m6: { title: 'Créer ta SAS de marchand de biens', desc: 'Les banques et les plateformes de crowdfunding prêtent à une société, pas à un débutant en nom propre.' },
+  m7: { title: 'Objectif de ville : 3 opérations avec ta SAS', desc: `Boucle 3 opérations (dont une avec ta SAS) pour être prêt à partir à ${CAPITAL}.` },
+};
+
+const QUIZ = [
+  { q: "Frais de notaire d'un MDB qui s'engage à revendre sous 5 ans ?", a: ['Environ 2,5 à 3 %', 'Environ 7,5 %', '0 %'], ok: 0 },
+  { q: "Revente d'un terrain à bâtir acheté à un particulier : quelle TVA ?", a: ['Aucune', 'TVA sur la marge', 'TVA sur le prix total'], ok: 1 },
+  { q: 'Délai de recours des tiers contre un permis ou une DP ?', a: ["2 mois à partir de l'affichage", '10 jours', '1 an'], ok: 0 },
+  { q: "Taux réduit d'impôt sur les sociétés d'une PME ?", a: ["15 % jusqu'à 42 500 € de bénéfice", '5,5 % sur tout', '33 %'], ok: 0 },
+  { q: 'Une SAS qui dépose un permis de construire…', a: ['doit passer par un architecte', 'peut faire seule sous 150 m²', "n'a pas de règle"], ok: 0 },
+  { q: 'Le délai de rétractation de 10 jours (SRU) protège…', a: ["l'acquéreur non professionnel", 'le vendeur', 'le marchand de biens'], ok: 0 },
+  { q: 'Quel document fixe les règles de construction de la commune ?', a: ['Le cadastre', 'Le PLU', 'Le DPE'], ok: 1 },
+  { q: 'Base publique des prix de vente réels ?', a: ['DVF', 'SeLoger', 'Le PLU'], ok: 0 },
+  { q: 'Un logement classé G au DPE, depuis 2025…', a: ['ne peut plus être loué en nouveau bail', 'ne peut plus être vendu', 'ne change rien'], ok: 0 },
+  { q: 'Le « compte à rebours » d\'un MDB, c\'est…', a: ["partir du prix de revente pour trouver le prix d'achat max", 'le délai du compromis', 'le délai de recours'], ok: 0 },
+  { q: 'Marge généralement visée par un MDB ?', a: ['3 à 5 % du prix de revient', '15 à 20 % du prix de revient', '50 % du prix de vente'], ok: 1 },
+  { q: "Condition suspensive clé quand on achète pour diviser ?", a: ['Obtenir une autorisation d\'urbanisme purgée de recours', 'Avoir un locataire', 'Obtenir un DPE A'], ok: 0 },
+  { q: 'Qui borne un terrain pour une division parcellaire ?', a: ['Le notaire', 'Le géomètre-expert', "L'architecte"], ok: 1 },
+  { q: "Aux abords d'un monument historique, une DP…", a: ['est instruite un mois de plus (avis ABF)', 'est interdite', 'est accordée d\'office'], ok: 0 },
+  { q: "Une rénovation qui remet l'immeuble « à neuf »…", a: ['peut rendre la vente soumise à la TVA sur le prix total', 'supprime les frais de notaire', 'ne change rien fiscalement'], ok: 0 },
+];
+
+const TIPS = [
+  ["Mme Fourcade", 'dame', "Le marché, mon petit, c'est comme le pain : ce qui se vend vite, c'est ce qui est au bon prix."],
+  ['Théo', 'ado', "Mon père dit que les vrais bons plans ne passent jamais par les agences. Ça se passe à la boulangerie !"],
+  ['M. Aubert', 'vieux', "Ici, au centre, tout ce qui touche à la façade passe par l'ABF, à cause de l'église. Ça rallonge les délais !"],
+  ['Mme Fourcade', 'dame', "On dit que M. Recours, rue des Lilas, attaque tous les permis du quartier. Méfie-toi des voisins !"],
+];

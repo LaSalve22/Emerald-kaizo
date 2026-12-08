@@ -1,0 +1,692 @@
+// Lieux, PNJ, menus, panneaux, écran titre et démarrage.
+async function menu(prompt, who, build) {
+  while (!G.s.over) {
+    const opts = build().filter(Boolean);
+    const i = await UI.choose(typeof prompt === 'function' ? prompt() : prompt, [...opts, { label: 'Sortir' }], { who });
+    if (i < 0 || i === opts.length) return;
+    await opts[i].fn();
+  }
+}
+async function pickProp(prompt, filter, note) {
+  const ids = Object.keys(G.s.props).filter(id => filter(id, G.s.props[id]));
+  if (!ids.length) { await UI.say(null, 'Aucun bien concerné pour le moment.'); return null; }
+  const i = await UI.choose(prompt, ids.map(id => ({ label: PDEF(id).name, note: note ? note(id) : STATUS[G.s.props[id].status] })));
+  return i < 0 ? null : ids[i];
+}
+const finPending = (id, ps) => ps.status === 'compromis' && ps.c.fin.status !== 'ok' && ps.c.fin.status !== 'pending';
+const meetOpt = (id, cond, why) => !G.met(id) && { label: `Faire connaissance : ${CONTACTS[id].name}`, note: CONTACTS[id].role, disabled: cond === false, why, fn: () => meetScene(id) };
+
+const MEET = {
+  claire: "J'investis dans les opérations des membres Greenbull : prêt à 10 % ou co-investissement à 50/50 de la marge. Ma règle : jamais sous 15 % de marge sur prix de revient.",
+  nadia: "Je négocie les crédits des marchands de biens. Avec moi, la banque répond plus vite et le taux est meilleur. Mais d'abord : une SAS et une première opération !",
+  lea: 'Pour une division en appartements, il te faut des plans et un dossier solide pour la mairie. Et si tu es en société, un architecte est obligatoire pour un permis de construire.',
+  paul: "Une division parcellaire commence toujours par un bornage. Je fixe les limites, je prépare le plan de division, et tu déposes ta DP.",
+  sandrine: "Bienvenue à l'Agence du Port ! Mes biens sont… disons… estimés avec optimisme. Mais je vends vite !",
+  kevin: 'Salut ! Immo Express, honoraires à 4 %. Si tu me ramènes des affaires, je te refile mes meilleurs mandats en avant-première.',
+  tardieu: "Maître Tardieu. Compromis, actes, conditions suspensives… Tout passe par moi. Et je ne me presse jamais.",
+  bertrand: "Bertrand Prudent, Crédit d'Oriane. Nous finançons les SAS de marchands de biens, in fine, jusqu'à 90 %. Il nous faut un historique et une marge solide.",
+  juliette: "Juliette Bilan. On commence par une EI de marchand de biens, puis une SAS à l'IS quand tu veux emprunter. Et une holding pour réinvestir tes bénéfices.",
+  cerfa: "Mme Cerfa, urbanisme. Le PLU est consultable ici. Pour diviser, c'est une déclaration préalable, et ne comptez pas sur moi pour aller plus vite.",
+  momo: "Momo Rénov ! Je fais tout : démolition, électricité, peinture. Prix correct, je suis là le matin… la plupart du temps.",
+  jojo: "Jojo Bricole, 20 % moins cher que tout le monde ! Bon, parfois j'ai d'autres chantiers, mais je reviens toujours. Enfin, souvent.",
+  batiplus: 'Batiplus SARL, entreprise générale. Plus chers, mais délais tenus et garantie décennale béton.',
+  elecpro: "Élec'Pro : électricité et plomberie aux normes, Consuel compris. Rapides et fiables.",
+};
+async function meetScene(id) {
+  G.meet(id);
+  await UI.say(CONTACTS[id].name, MEET[id]);
+  UI.toast(`★ ${CONTACTS[id].name} rejoint ton réseau`);
+}
+
+// ---------- bâtiments ----------
+const PLACES = {
+  home: () => menu('Ta chambre dans la coloc Greenbull. Un lit, un bureau, un ordinateur.', null, () => [
+    { label: 'Dormir jusqu\'à demain', fn: () => G.advance(1) },
+    { label: 'Attendre…', fn: waitMenu },
+    { label: 'Ordinateur : BriqueFund (crowdfunding)', fn: async () => { const id = await pickProp('Quel dossier présenter à BriqueFund ?', finPending); if (id) await G.requestFin(id, 'crowd'); } },
+    { label: 'Ordinateur : prix DVF du secteur', fn: panelDVF },
+    { label: 'Sauvegarder (sauvegarde manuelle)', fn: async () => UI.toast(G.saveManual() ? 'Partie sauvegardée' : 'Sauvegarde impossible dans ce navigateur') },
+  ]),
+
+  greenbull: async () => {
+    if (G.s.missions.m1 === 'active') await introGreenbull();
+    await menu("Incubateur Greenbull. Des bureaux partagés, un tableau blanc couvert de bilans d'opérations.", 'Marc Taurel', () => [
+      { label: 'Demander conseil à Marc', fn: () => UI.say('Marc Taurel', advice()) },
+      G.s.flags.t2found && G.s.missions.m3 === 'active' && !G.s.flags.t2given && { label: 'Présenter le T2 de la rue Basse à Sophie', fn: giveT2 },
+      { label: 'Parler à Sophie', fn: () => UI.say('Sophie Merle', SOPHIE[(Math.random() * SOPHIE.length) | 0]) },
+      { label: 'Fiche méthode : le lexique du MDB', fn: panelLexique },
+    ]);
+    if (G.s.missions.m1 === 'done' && !G.s.flags.hugoMet) await hugoScene();
+  },
+
+  mairie: () => menu("Mairie de Sainte-Ondine, service de l'urbanisme.", 'Mme Cerfa', () => [
+    meetOpt('cerfa'),
+    { label: "Consulter le PLU d'un bien (1 j)", fn: async () => {
+      const id = await pickProp('Quel bien ?', (id, ps) => !['hidden', 'vendu', 'perdu'].includes(ps.status));
+      if (!id) return;
+      if (!G.s.props[id].plu) await G.advance(1);
+      G.s.props[id].plu = true;
+      const p = PDEF(id);
+      await UI.say('Mme Cerfa', PLU[p.zone] + (p.abf ? ' Ce bien est dans le périmètre de l\'église : avis de l\'ABF obligatoire.' : ''));
+      if (p.strats.some(s => s.needsPLU)) UI.toast('Nouvelles stratégies débloquées pour ce bien');
+    } },
+    { label: 'Déposer une déclaration préalable', fn: depotDP },
+    { label: 'Où en sont mes dossiers ?', fn: async () => {
+      const ids = Object.keys(G.s.props).filter(id => G.s.props[id].c && G.s.props[id].c.urba && G.s.props[id].status === 'compromis');
+      if (!ids.length) return UI.say('Mme Cerfa', 'Vous n\'avez aucun dossier en cours.');
+      for (const id of ids) await UI.say('Mme Cerfa', `${PDEF(id).short} : ${urbaLabel(G.s.props[id].c.urba)}.`);
+    } },
+  ]),
+
+  port: () => agency('port', 'sandrine'),
+  express: () => agency('express', 'kevin'),
+
+  cafe: () => menu('Café du Commerce. Ça sent le café serré et les bons tuyaux.', null, () => [
+    meetOpt('claire', G.s.rep >= 10 || G.s.missions.m3 === 'done', "Claire : « Reviens quand tu auras fait tes preuves, une première commission par exemple. »"),
+    meetOpt('nadia'), meetOpt('lea'), meetOpt('paul'),
+    G.met('claire') && { label: 'Présenter un dossier à Claire', note: `jusqu'à ${eur(G.claireCap())}`, fn: async () => {
+      const id = await pickProp('Quel dossier ?', finPending);
+      if (!id) return;
+      const i = await UI.choose('Quelle formule ?', [{ label: 'Prêt à 10 %/an', note: 'tu gardes toute la marge' }, { label: 'Co-investissement 50/50', note: 'pas d\'intérêts, marge partagée' }]);
+      if (i >= 0) await G.requestFin(id, i ? 'claire_coinv' : 'claire_pret');
+    } },
+    G.met('nadia') && { label: 'Monter un dossier bancaire avec Nadia', fn: async () => { const id = await pickProp('Quel dossier ?', finPending); if (id) await G.requestFin(id, 'nadia'); } },
+    G.met('lea') && { label: 'Commander des plans à Léa', fn: () => orderPrereq('lea', 10) },
+    G.met('paul') && { label: 'Commander un bornage à Paul', fn: () => orderPrereq('paul', 15) },
+    { label: 'Prendre un café et écouter les rumeurs (1 €)', fn: async () => { G.s.cash -= 1; G.hud(); await UI.say('Le patron', RUMEURS[(Math.random() * RUMEURS.length) | 0]()); } },
+  ]),
+
+  banque: () => menu("Crédit d'Oriane. Moquette épaisse, plantes vertes en plastique.", 'Bertrand Prudent', () => [
+    meetOpt('bertrand'),
+    G.met('bertrand') && { label: 'Demander un financement', fn: async () => { const id = await pickProp('Quel dossier ?', finPending); if (id) await G.requestFin(id, 'banque'); } },
+    G.met('bertrand') && { label: 'Mes conditions', fn: () => UI.say('Bertrand Prudent', `Taux in fine du moment : ${pct(G.finOptions().banque.rate)}. Financement jusqu'à 90 % du besoin. Conditions : une SAS, au moins une opération réalisée, et 15 % de marge minimum.`) },
+  ]),
+
+  notaire: () => menu('Étude de Maître Tardieu. Des piles de dossiers jusqu\'au plafond.', 'Maître Tardieu', () => [
+    meetOpt('tardieu'),
+    G.met('tardieu') && { label: 'Signer un compromis', fn: compromisScene },
+    G.met('tardieu') && { label: 'Point sur mes dossiers', fn: async () => {
+      const ids = Object.keys(G.s.props).filter(id => G.s.props[id].status === 'compromis');
+      if (!ids.length) return UI.say('Maître Tardieu', 'Aucun compromis en cours.');
+      for (const id of ids) await UI.say('Maître Tardieu', compromisLabel(id));
+    } },
+  ]),
+
+  compta: () => menu('Cabinet Bilan, expert-comptable.', 'Juliette Bilan', () => [
+    meetOpt('juliette'),
+    G.met('juliette') && G.s.structure === 'aucun' && !G.has('structure') && { label: 'Créer mon EI de marchand de biens', note: 'gratuit · 5 jours', fn: async () => {
+      G.schedule(5, 'structure', { to: 'ei' });
+      await UI.say('Juliette Bilan', "C'est parti : déclaration d'activité de marchand de biens au guichet unique. Tu seras imposé à l'impôt sur le revenu, cotisations comprises (≈ 45 % de la marge). C'est simple, mais pour emprunter il faudra une SAS.");
+    } },
+    G.met('juliette') && ['aucun', 'ei'].includes(G.s.structure) && !G.has('structure', d => d.to === 'sas') && { label: 'Créer une SAS de marchand de biens', note: '1 500 € · 15 jours', disabled: G.s.cash < 1500, why: 'Il te faut 1 500 € (statuts, annonce légale, greffe, dépôt du capital).', fn: async () => {
+      G.pay(1500, 'Création de la SAS'); G.schedule(15, 'structure', { to: 'sas' });
+      await UI.say('Juliette Bilan', "Statuts, annonce légale, dépôt du capital, immatriculation : 15 jours. Ta SAS paiera l'IS : 15 % jusqu'à 42 500 € de bénéfice annuel, 25 % au-delà. Et les banques te prendront au sérieux.");
+    } },
+    G.met('juliette') && G.s.structure === 'sas' && !G.has('structure') && { label: 'Créer une holding', note: '2 000 € · 20 jours', disabled: G.s.cash < 2000 || G.s.opsDone < 2, why: 'Il faut 2 000 € et au moins 2 opérations réalisées.', fn: async () => {
+      G.pay(2000, 'Création de la holding'); G.schedule(20, 'structure', { to: 'holding' });
+      await UI.say('Juliette Bilan', 'La holding détiendra ta SAS : les dividendes remontent avec seulement 5 % de quote-part imposable (régime mère-fille). Tu réinvestis presque tout. Et ta surface financière rassure les banques.');
+    } },
+    G.met('juliette') && { label: 'Conseil fiscal', fn: async () => {
+      await UI.say('Juliette Bilan', "Revente d'un logement ancien (plus de 5 ans) : pas de TVA. Revente d'un terrain à bâtir acheté à un particulier : TVA sur la marge. Rénovation qui remet l'immeuble à neuf : TVA sur le prix total, mais tu récupères celle des travaux. Calcule toujours avant d'acheter !");
+      await UI.say('Juliette Bilan', `Ton statut actuel : ${STRUCT[G.s.structure]}. Frais de notaire ${G.isPro() ? 'réduits (≈ 2,5 %)' : 'pleins (≈ 7,5 %) : immatricule-toi !'}.`);
+    } },
+  ]),
+
+  boulangerie: () => menu('Boulangerie Fournil. Odeur de croissants chauds.', 'Mme Fournil', () => [
+    { label: 'Discuter avec Mme Fournil', fn: boulangere },
+    { label: 'Acheter une baguette (1,20 €)', fn: async () => { G.s.cash -= 1.2; G.hud(); await UI.say('Mme Fournil', "Et voilà ! Bien cuite, comme d'habitude."); } },
+  ]),
+
+  brico: () => menu('Brico Sud : matériaux, outillage… et les artisans du coin au comptoir.', null, () => [
+    meetOpt('momo'), meetOpt('jojo'),
+    meetOpt('elecpro', G.s.rep >= 10, "Élec'Pro : « On a déjà trop de chantiers. Revenez quand on parlera de vous en ville (réputation 10). »"),
+    meetOpt('batiplus', G.s.rep >= 15, 'Batiplus : « Nous travaillons avec des clients qui ont des références (réputation 15). »'),
+    { label: 'Regarder les prix des matériaux', fn: () => UI.say('Le vendeur', "Rafraîchir : ≈ 300 à 350 €/m². Rénovation complète : ≈ 800 à 950 €/m². Remise à neuf lourde : 1 200 €/m² et plus. Et ça augmente chaque trimestre !") },
+  ]),
+  eglise: () => UI.say(null, "L'église Saint-Ondin, monument historique. Tout projet dans un rayon de 500 m passe par l'Architecte des Bâtiments de France."),
+  capitainerie: () => UI.say(null, 'La capitainerie est fermée. Un écriteau : « Retour de pêche à 17 h ».'),
+};
+
+const SOPHIE = [
+  "Mon premier deal, je l'ai trouvé chez le boulanger. Le off-market, c'est 80 % de ma marge.",
+  "Fais toujours ton bilan AVANT de négocier. Le prix d'achat maximum sort du compte à rebours, pas de ton intuition.",
+  "Un chantier non suivi est un chantier qui dérive. Passe le voir au moins une fois par semaine.",
+  'Ne renonce jamais à la condition suspensive de prêt si ton financement n\'est pas déjà sécurisé.',
+  "Précommercialise tes lots à mi-chantier : les acheteurs signent sur plans et tu raccourcis ton portage.",
+];
+const RUMEURS = [
+  () => `Il paraît que le marché ${G.s.market >= 1 ? 'monte doucement' : 'commence à baisser'}… Les agences le sentent.`,
+  () => "Bétonix achète tous les grands terrains du côté du chemin des Pins. Ce Massif ne recule devant rien.",
+  () => 'Hugo Lacombe ? Il fait des offres sans même visiter. Un jour ça va lui coûter cher.',
+  () => "Kévin d'Immo Express garde ses meilleurs mandats pour les investisseurs qu'il connaît bien.",
+  () => 'La boulangère connaît tout le monde. Si une maison va se vendre, elle le sait avant le notaire.',
+];
+
+async function agency(bid, agentId) {
+  const A = CONTACTS[agentId];
+  await menu(bid === 'port' ? 'Agence du Port. Des photos de villas avec vue mer en vitrine.' : 'Immo Express. Des annonces punaisées partout.', A.name, () => [
+    meetOpt(agentId),
+    { label: 'Voir les annonces', fn: () => panelAnnonces(bid) },
+    G.met(agentId) && { label: 'Confier un mandat de vente', fn: async () => { const id = await pickProp('Quel bien vendre ?', (id, ps) => ps.o && ['detenu', 'travaux', 'vente'].includes(ps.status)); if (id) await G.listUnit(id, agentId); } },
+    bid === 'express' && G.s.missions.m3 === 'active' && !G.s.flags.t2found && { label: 'Demander un T2 pour Sophie', fn: async () => {
+      G.meet('kevin');
+      G.s.flags.t2found = true;
+      await UI.say('Kévin Morel', "Un T2 à rénover sous 110 000 € ? J'ai pile ce qu'il faut : 42 m² rue Basse, 98 000 €, propriétaire pressé. Ramène-moi ta cliente !");
+      await UI.say(null, "Va présenter le bien à Sophie à l'incubateur. Si elle achète, tu touches ta commission d'apporteur d'affaires.");
+    } },
+  ]);
+}
+
+// ---------- scènes ----------
+async function introGreenbull() {
+  G.meet('marc'); G.meet('sophie');
+  await UI.say('Marc Taurel', `Te voilà ! Bienvenue chez Greenbull, ${G.s.name}. Ici, on forme des marchands de biens : on achète, on valorise, on revend avec une marge.`);
+  await UI.say('Marc Taurel', "Tu n'as pas un euro ? Normal. Ton capital, c'est ton réseau : agents, notaire, artisans, banquiers… et les investisseurs Greenbull comme Claire, qui financent les membres sérieux.");
+  await UI.say('Marc Taurel', "Trois choses pour démarrer. Un : rencontre des pros en ville. Deux : Sophie cherche un T2, trouve-le et touche une commission d'apporteur d'affaires. Trois : immatricule-toi chez Juliette, au Cabinet Bilan.");
+  await UI.say('Sophie Merle', "Enchantée ! Un T2 à rénover à moins de 110 000 €, centre-ville. Je paie 2 500 € de commission si j'achète.");
+  G.mission('m1', 'done'); G.mission('m2', 'active'); G.mission('m3', 'active'); G.mission('m4', 'active');
+  G.checkMissions();
+}
+
+async function hugoScene() {
+  G.s.flags.hugoMet = true;
+  const p = E.player;
+  const h = E.addNpc({ id: 'hugo', x: p.x + 4, y: p.y, pal: 'hugo', dir: 2 });
+  h.mark = true;
+  await E.walkNpc(h, [[-1, 0], [-1, 0], [-1, 0]]);
+  h.dir = 2; p.dir = 3; h.mark = false;
+  await UI.say('Hugo Lacombe', `Alors c'est toi, le petit nouveau de la promo ? Hugo Lacombe. Je serai le meilleur marchand de biens de la ${REGION}, et toi, tu ramasseras mes miettes.`);
+  const win = await Battle.quiz(4);
+  G.s.lastQuiz = G.s.day;
+  if (win) { G.repUp(3); await UI.say('Hugo Lacombe', "Pfff… Coup de chance. On se reverra sur le terrain : quand une affaire traîne, c'est moi qui la prends !"); }
+  else await UI.say('Hugo Lacombe', "Trop facile. Révise ton lexique… et surveille les annonces : celles qui traînent, je les prends.");
+  E.npcs.splice(E.npcs.indexOf(h), 1);
+  spawnHugo();
+}
+
+async function giveT2() {
+  G.s.flags.t2given = true;
+  await UI.say('Sophie Merle', "Rue Basse, 42 m², 98 000 €… C'est exactement ce qu'il me faut ! Je signe le compromis demain. Ta commission tombera à l'acte, dans un mois environ.");
+  G.schedule(30, 'commission', { amount: 2500, why: "Commission d'apporteur d'affaires (T2 rue Basse)", mission: 'm3' });
+  G.addTrust('kevin'); G.addTrust('sophie');
+}
+
+async function boulangere() {
+  if (G.s.missions.m1 !== 'done') return UI.say('Mme Fournil', 'Bonjour ! Vous êtes nouveau ici, vous ? Passez donc dire bonjour à l\'incubateur, en haut de la rue.');
+  if (!G.s.flags.ponsTip) {
+    G.s.flags.ponsTip = true;
+    await UI.say('Mme Fournil', "Vous cherchez des maisons ? La pauvre Mme Pons est partie cet hiver… Ses trois enfants vivent à l'autre bout du pays et ne savent pas quoi faire de la maison, rue des Lilas, près de Brico Sud.");
+    await UI.say('Mme Fournil', "Ils passent la semaine pour vider la maison. Allez frapper, de ma part !");
+    G.log('Tuyau off-market : la maison Pons (succession), rue des Lilas.');
+    return;
+  }
+  const L = ["Les héritiers Pons ? Ils sont gentils mais pressés de régler la succession.", "Ici tout se sait : quand une maison se vend, je l'apprends avant l'agence !", 'Un croissant ? Il est encore chaud.'];
+  await UI.say('Mme Fournil', L[(Math.random() * L.length) | 0]);
+}
+
+async function ponsMeeting() {
+  const ps = G.s.props.pons;
+  await UI.say('Famille Pons', "Bonjour… Ah, c'est Mme Fournil qui vous envoie ? On ne veut pas passer par une agence : on aimerait vendre vite et simplement. Disons… 158 000 € ?");
+  const i = await UI.choose('Que fais-tu de cette affaire off-market ?', [
+    { label: 'Je la travaille moi-même', note: 'visite, bilan, négociation' },
+    { label: 'Je la transmets à Sophie', note: "commission d'apport de 4 000 €" },
+  ], { cancel: false });
+  if (i === 0) { G.list('pons'); await UI.say(null, 'Bien off-market : pas d\'agence, pas de concurrence… et pas de Hugo. Visite-le, puis fais ton bilan.'); }
+  else {
+    ps.status = 'perdu'; ps.given = true;
+    G.schedule(45, 'commission', { amount: 4000, why: "Commission d'apport d'affaires (maison Pons)" });
+    G.addTrust('sophie');
+    await UI.say('Sophie Merle', '(au téléphone) Génial ! Je m\'en occupe. 4 000 € pour toi à la signature. Le métier d\'apporteur, c\'est la meilleure école !');
+  }
+}
+
+async function compromisScene() {
+  const id = await pickProp('Quel bien ?', (id, ps) => ps.status === 'accord', id => `prix convenu ${eur(G.s.props[id].deal)}`);
+  if (!id) return;
+  const ps = G.s.props[id], p = PDEF(id);
+  const fin = G.finOptions(id).claire_coinv;
+  const opts = p.strats.map(s => {
+    const b = F.bilan(p, s, ps.deal, { structure: G.s.structure, fin, market: G.s.market });
+    const locked = s.needsPLU && !ps.plu;
+    return { label: s.label, note: locked ? 'consulte le PLU en mairie' : `marge ≈ ${pct(b.ratio)}`, disabled: locked, why: 'Consulte d\'abord le PLU en mairie : cette stratégie dépend des règles d\'urbanisme.' };
+  });
+  const j = await UI.choose(`Le compromis fixe ta stratégie et ses conditions suspensives. Laquelle pour « ${p.short} » ?`, opts);
+  if (j < 0) return;
+  const s = p.strats[j];
+  const conds = [ps.noLoan ? 'SANS condition de prêt (tu l\'as promis)' : 'obtention du financement', s.urba ? 'obtention d\'une DP purgée de tout recours' : null].filter(Boolean);
+  const k = await UI.choose(`Compromis à ${eur(ps.deal)}. Conditions suspensives : ${conds.join(' + ')}. Délai : ${s.urba ? 150 : 90} jours. Indemnité d'immobilisation négociée à 0 €. On signe ?`, ['Signer le compromis', 'Pas encore'], { who: 'Maître Tardieu' });
+  if (k !== 0) return;
+  G.signCompromis(id, s.id);
+  await G.advance(1);
+  await UI.say('Maître Tardieu', `Signé ! ${G.isPro() ? "Pas de délai de rétractation pour vous : il ne protège que l'acquéreur non professionnel." : 'Vous disposez de 10 jours de rétractation, comme tout acquéreur non professionnel.'} Vous avez jusqu'au ${dateStr(ps.c.deadline)} pour lever les conditions suspensives.`);
+  await UI.say(null, `À faire maintenant : trouver ton financement (Claire au Café, la banque, BriqueFund)${s.urba ? ', puis préparer et déposer ta déclaration préalable en mairie' : ''}.`);
+}
+
+async function orderPrereq(who, days) {
+  const id = await pickProp('Pour quel compromis ?', (id, ps) => ps.status === 'compromis' && ps.c.prereq.some(r => r.who === who && !r.ordered));
+  if (!id) return;
+  const r = G.s.props[id].c.prereq.find(x => x.who === who && !x.ordered);
+  if (G.s.cash < r.amount) return UI.say(CONTACTS[who].name, `C'est ${eur(r.amount)}, payables à la commande. Reviens quand tu auras la trésorerie : c'est à ça que servent les commissions d'apport !`);
+  const i = await UI.choose(`${r.label} : ${eur(r.amount)}, prêt dans ${days} jours. On y va ?`, ['Commander', 'Annuler'], { who: CONTACTS[who].name });
+  if (i !== 0) return;
+  r.ordered = true; G.pay(r.amount, r.label);
+  G.schedule(days, 'prereq', { pid: id, label: r.label });
+}
+
+async function depotDP() {
+  if (!G.met('cerfa')) await meetScene('cerfa');
+  const id = await pickProp('Pour quel bien ?', (id, ps) => ps.status === 'compromis' && ps.c.urba && ['none', 'refus'].includes(ps.c.urba.status));
+  if (!id) return;
+  const ps = G.s.props[id], p = PDEF(id);
+  const miss = ps.c.prereq.filter(r => !r.done);
+  if (miss.length) return UI.say('Mme Cerfa', `Votre dossier est incomplet : il manque ${miss.map(r => r.label.toLowerCase()).join(', ')}.`);
+  if (!ps.plu) return UI.say('Mme Cerfa', 'Consultez d\'abord le PLU, que votre projet soit conforme.');
+  const d = 30 + (p.abf ? 30 : 0);
+  ps.c.urba.status = 'instruction';
+  G.schedule(d, 'urbaDecision', { pid: id });
+  await G.advance(1);
+  await UI.say('Mme Cerfa', `Dossier déposé. Délai d'instruction : ${p.abf ? "2 mois, avec l'avis de l'ABF" : '1 mois'}. Ensuite, affichage sur le terrain et 2 mois de recours des tiers.`);
+}
+
+const urbaLabel = u => ({ none: 'dossier à déposer', instruction: 'en instruction', refus: 'refusé : à redéposer', recours: `accordé, délai de recours jusqu'au ${dateShort(u.until || 0)}`, contentieux: 'recours au tribunal', purge: 'purgé de tout recours ✔' }[u.status]);
+function compromisLabel(id) {
+  const c = G.s.props[id].c;
+  const fin = { none: 'à trouver', pending: `${c.fin.label}, en étude`, ok: `${c.fin.label} ✔`, refused: 'refusé : à retrouver' }[c.fin.status];
+  return `${PDEF(id).short} (${eur(c.P)}) : financement ${fin}${G.finReady(id) && c.fin.status !== 'ok' ? ' (ou fonds propres)' : ''}${c.urba ? `, urbanisme ${urbaLabel(c.urba)}` : ''}. ${c.acte ? 'Acte programmé.' : `Date limite : ${dateShort(c.deadline)}.`}`;
+}
+
+// ---------- portes des biens ----------
+async function propDoor(bid) {
+  const ids = Object.keys(G.s.props).filter(id => PDEF(id).building === bid);
+  const id = ids.find(i => !['vendu', 'perdu', 'hidden'].includes(G.s.props[i].status)) || ids.find(i => G.s.props[i].status !== 'hidden') || ids[0];
+  if (bid === 'p_pons' && G.s.flags.ponsTip && G.s.props.pons.status === 'hidden') return ponsMeeting();
+  if (!id || G.s.props[id].status === 'hidden') return UI.say(null, BMAP[bid].name + '. Personne ne répond.');
+  const ps = G.s.props[id], p = PDEF(id);
+  if (ps.status === 'perdu') return UI.say(null, ps.given ? 'Sophie a acheté la maison : les échafaudages sont déjà montés.' : 'Un panneau « VENDU ». Par la fenêtre, Hugo te fait un petit signe de la main…');
+  if (ps.status === 'vendu') return UI.say(null, `Ton ancienne opération. Les nouveaux propriétaires ont mis des géraniums au balcon. Marge : ${eur(ps.result.profit)}.`);
+  await menu(() => `${p.name} · ${STATUS[ps.status]}${ps.status === 'listed' ? ` · ${eur(ps.ask)}` : ''}`, null, () => {
+    const o = [];
+    if (ps.status === 'listed') {
+      o.push({ label: ps.visited ? 'Revoir les notes de visite' : 'Visiter le bien (1 j)', fn: () => visite(id) });
+      o.push({ label: 'Négocier avec le vendeur', disabled: !ps.visited || ps.cooldown > G.s.day, why: !ps.visited ? 'Visite d\'abord le bien.' : `Le vendeur ne veut plus te voir avant le ${dateShort(ps.cooldown)}.`, fn: () => nego(id) });
+    }
+    if (ps.status === 'accord') o.push({ label: 'Rappel', fn: () => UI.say(p.seller.name, `On s'est mis d'accord à ${eur(ps.deal)}. J'attends le compromis chez Maître Tardieu !`) });
+    if (ps.status === 'compromis') o.push({ label: 'Où en est-on ?', fn: () => UI.say(null, compromisLabel(id)) });
+    if (ps.status === 'detenu' && !ps.o.worksDone && !ps.o.ch) o.push({ label: 'Lancer le chantier', fn: () => G.startChantier(id) });
+    if (ps.status === 'travaux') {
+      o.push({ label: 'Suivi de chantier (1 j)', fn: () => suivi(id) });
+    }
+    if (['detenu', 'travaux', 'vente'].includes(ps.status) && (ps.o.worksDone || ps.status === 'travaux')) o.push({ label: ps.o.worksDone ? 'Mettre en vente un lot' : 'Précommercialiser un lot', fn: () => G.listUnit(id) });
+    o.push({ label: 'Ouvrir le dossier et le bilan', fn: () => panelProp(id) });
+    return o;
+  });
+}
+
+async function visite(id) {
+  const ps = G.s.props[id], p = PDEF(id);
+  if (!ps.visited) {
+    const arts = ['momo', 'jojo', 'batiplus'].filter(a => G.met(a));
+    let devis = false;
+    if (arts.length && p.etat !== 'bon') {
+      const i = await UI.choose('Venir avec un artisan pour chiffrer les travaux ?', [...arts.map(a => ({ label: `Avec ${CONTACTS[a].name}`, note: 'devis précis' })), { label: 'Seul' }]);
+      devis = i >= 0 && i < arts.length;
+    }
+    await G.advance(1);
+    ps.visited = true; ps.devis = devis;
+  }
+  await UI.say(null, `${p.type}. ${p.visite}`);
+  await UI.say(null, `État : ${ETATS[p.etat].label} · DPE ${p.dpe} · zone ${p.zone}${p.abf ? ' (abords de monument historique)' : ''} · vendeur : ${p.seller.name}.${ps.devis ? ' Ton artisan a chiffré les travaux : ton argument « Chiffrage travaux » est renforcé.' : ''}`);
+}
+
+async function nego(id) {
+  const ps = G.s.props[id], p = PDEF(id);
+  const r = await Battle.nego(id);
+  if (!r.ok) return;
+  ps.deal = r.price; ps.noLoan = r.noLoan; ps.status = 'accord';
+  G.repUp(2);
+  G.log(`Offre acceptée : ${p.name} à ${eur(r.price)} (affiché ${eur(ps.ask)}).`);
+  if (p.boss) { G.s.flags.massifBeaten = true; await UI.say('Gérard Massif', "Grrr… Les Roux préfèrent un petit jeune qui les écoute. Profite bien, on se recroisera à Verdance."); }
+  await UI.say(null, `Accord à ${eur(r.price)}, soit ${pct(1 - r.price / ps.ask)} sous le prix affiché. Va vite signer le compromis chez Maître Tardieu.`);
+}
+
+async function suivi(id) {
+  const ps = G.s.props[id], o = ps.o, ch = o.ch;
+  await G.advance(1);
+  if (ps.status !== 'travaux') return;
+  ch.superUntil = G.s.day + 10;
+  const lot = ch.lots[ch.i];
+  let t = `Avancement global : ${Math.round(G.chProgress(o) * 100)} %. Lot en cours : ${LOTS[lot.key].name} (${CONTACTS[lot.art].name}), ${Math.round(lot.prog * 100)} %. Dépensé : ${eur(o.travaux)} sur ${eur(o.travauxPrevu)} prévus.`;
+  if (lot.absent > 0) { lot.absent = Math.ceil(lot.absent / 2); t += ` Tu passes un savon à ${CONTACTS[lot.art].name}, qui promet de revenir sous ${lot.absent} jours.`; }
+  else t += ' Ta présence motive les troupes : moins de risque de dérapage pendant 10 jours.';
+  await UI.say('Chantier', t);
+}
+
+async function waitMenu() {
+  const i = await UI.choose('Combien de temps attendre ?', ['1 jour', '1 semaine', "Jusqu'au prochain événement (60 jours max)"]);
+  if (i === 0) await G.advance(1);
+  if (i === 1) await G.advance(7);
+  if (i === 2) await G.advance(60, { untilEvent: true });
+}
+
+function advice() {
+  const s = G.s, m = s.missions;
+  const active = Object.keys(s.props).filter(id => ['accord', 'compromis', 'detenu', 'travaux', 'vente'].includes(s.props[id].status));
+  if (m.m3 === 'active' && !s.flags.t2found) return 'Commence par Sophie : passe chez Immo Express demander à Kévin un T2 pour elle. Une commission, c\'est ton premier apport !';
+  if (s.structure === 'aucun' && !G.has('structure')) return "Immatricule-toi chez Juliette, au Cabinet Bilan. Sans statut pro, tu paies 7,5 % de frais de notaire au lieu de 2,5 %.";
+  for (const id of active) {
+    const ps = s.props[id];
+    if (ps.status === 'accord') return `Tu as un accord sur « ${PDEF(id).short} » : signe vite le compromis chez Maître Tardieu avant qu'il ne change d'avis.`;
+    if (ps.status === 'compromis' && ps.c.fin.status !== 'ok' && !G.finReady(id)) return `Pour « ${PDEF(id).short} », trouve ton financement. Au début, c'est Claire au Café du Commerce : prêt ou co-investissement. Elle exige 15 % de marge.`;
+    if (ps.status === 'compromis' && ps.c.urba && ps.c.urba.status === 'none') return `Pour « ${PDEF(id).short} », prépare ta DP : ${ps.c.prereq.map(r => r.label).join(', ')}, puis dépose-la en mairie.`;
+    if (ps.status === 'detenu' && !ps.o.worksDone && !ps.o.ch) return `Lance le chantier de « ${PDEF(id).short} » sur place. Choisis tes artisans : le moins cher n'est pas toujours le moins coûteux.`;
+    if (ps.status === 'travaux') return `Surveille le chantier de « ${PDEF(id).short} » et précommercialise dès 50 % d'avancement.`;
+  }
+  if (!active.length && s.opsDone === 0) return "Trouve ta première affaire : annonces de l'Agence du Port et d'Immo Express, ou tuyaux off-market (la boulangère sait tout). Visite, ouvre le bilan, calcule ton prix max, puis négocie.";
+  if (!G.isSoc()) return 'Crée ta SAS chez Juliette : avec une première opération réalisée, les banques et le crowdfunding te suivront avec 10 % d\'apport.';
+  if (s.flags.cityDone) return `Tu as fait tes preuves. ${CAPITAL} t'attend… dans la prochaine version ! En attendant, enchaîne les opérations.`;
+  return 'Enchaîne les opérations. Consulte le PLU des biens : la division (en lots ou parcellaire) crée beaucoup plus de valeur que la simple revente.';
+}
+
+// ---------- panneaux ----------
+async function panelAnnonces(bid) {
+  const ids = Object.keys(G.s.props).filter(id => G.s.props[id].status === 'listed' && PDEF(id).agency === bid);
+  const html = ids.length ? `<div class="cards">${ids.map(id => {
+    const p = PDEF(id), ps = G.s.props[id];
+    return `<div class="card2"><h3>${esc(p.name)}</h3><p class="big">${eur(ps.ask)}</p><p>${esc(p.type)} · ${eur(ps.ask / p.surface)}/m² · ${ETATS[p.etat].label} · DPE ${p.dpe}</p>
+      <p class="muted">Adresse : ${esc(BMAP[p.building].name)}. ${ps.expireDay != null ? `Beaucoup de visites : risque de vente sous ${Math.max(0, ps.expireDay - G.s.day)} jours.` : ''}</p>
+      <button data-f data-id="${id}">Dossier et bilan</button></div>`;
+  }).join('')}</div>` : '<p>Aucune annonce pour le moment. Repasse dans quelques jours.</p>';
+  await UI.panel(bid === 'port' ? 'Annonces, Agence du Port' : 'Annonces, Immo Express', html, (body, close) => {
+    body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', async () => { await panelProp(b.dataset.id); }));
+  });
+}
+
+async function panelProp(id) {
+  const ps = G.s.props[id], p = PDEF(id);
+  const fins = G.finOptions(id);
+  const st = { strat: (ps.c && ps.c.strat) || ps.strat || p.strats[0].id, P: (ps.c && ps.c.P) || ps.deal || ps.ask, fin: 'claire_coinv', agent: 0.04 };
+  const locked = !!ps.c;
+  const info = [];
+  info.push(`<p><b>${esc(p.type)}</b> · ${ETATS[p.etat].label} · DPE ${p.dpe} · zone ${p.zone}${p.abf ? ' (ABF)' : ''} · vendeur : ${esc(p.seller.name)}${ps.visited ? ` (${esc(PROFILES[p.seller.profile].label.toLowerCase())})` : ''}</p>`);
+  info.push(`<p>Statut : <b>${STATUS[ps.status]}</b>${ps.deal ? ` · prix convenu ${eur(ps.deal)}` : ` · prix affiché ${eur(ps.ask)}`}${ps.noLoan ? ' · sans condition de prêt' : ''}</p>`);
+  if (ps.status === 'compromis') info.push(`<p>${esc(compromisLabel(id))}</p>`);
+  if (ps.o && ps.o.ch) info.push(`<p>Chantier : ${Math.round(G.chProgress(ps.o) * 100)} % · dépensé ${eur(ps.o.travaux)} / ${eur(ps.o.travauxPrevu)}</p>`);
+  if (ps.o) info.push(`<ul class="units">${ps.o.units.map(u => `<li>${esc(u.label)} : ${u.status === 'sold' ? `vendu ${eur(u.sold)}` : u.status === 'compromis' ? `sous compromis à ${eur(u.sold)}` : u.status === 'listed' ? `en vente à ${eur(u.price)}` : `estimé ${eur(u.est * G.s.market)}`}</li>`).join('')}</ul>`);
+  const html = `${info.join('')}
+    <div class="sim">
+      <div class="row"><span class="lab">Stratégie</span><div class="seg" id="strats">${p.strats.map(s => `<button data-f data-s="${s.id}" ${(s.needsPLU && !ps.plu) || (locked && s.id !== st.strat) ? 'disabled' : ''}>${esc(s.label)}${s.needsPLU && !ps.plu ? ' 🔒' : ''}</button>`).join('')}</div></div>
+      <div class="row"><label class="lab" for="pp">Prix d'achat</label><input id="pp" type="number" step="500" value="${st.P}" ${locked ? 'disabled' : ''}></div>
+      <div class="row"><label class="lab" for="pf">Financement</label><select id="pf" data-f>${['claire_coinv', 'claire_pret', 'banque', 'crowd', 'cash'].map(k => `<option value="${k}">${esc(fins[k].label)}</option>`).join('')}</select></div>
+      <div id="out"></div>
+    </div>
+    ${!locked && ps.status === 'listed' ? '<p class="muted">Astuce : le compte à rebours te donne le prix maximum à ne pas dépasser. Négocie en dessous !</p>' : ''}`;
+  await UI.panel(p.name, html, body => {
+    const out = body.querySelector('#out');
+    const draw = () => {
+      const strat = STRAT(id, st.strat);
+      const fin = fins[st.fin];
+      const o = { structure: G.s.structure, fin, market: G.s.market };
+      const b = F.bilan(p, strat, st.P, o);
+      const m15 = F.prixMax(p, strat, 0.15, o), m20 = F.prixMax(p, strat, 0.2, o);
+      const row = (l, v, cls = '') => `<tr class="${cls}"><td>${l}</td><td class="n">${typeof v === 'number' ? eur(v) : v}</td></tr>`;
+      const good = b.ratio >= 0.15 ? 'ok' : b.ratio >= 0.08 ? 'mid' : 'bad';
+      out.innerHTML = `<div class="kpi ${good}"><span>Marge prévisionnelle</span><b>${eur(b.profit)}</b><span>${pct(b.ratio)} du prix de revient · net pour toi ${eur(b.net)}</span></div>
+        <div class="kpi2"><span>Prix d'achat max pour 15 % : <b>${eur(m15)}</b></span><span>pour 20 % : <b>${eur(m20)}</b></span></div>
+        <table class="bil"><tbody>
+        ${row('Prix d\'achat', b.P)}
+        ${row(`Frais de notaire${G.isPro() ? ' (réduits)' : ' (pleins, sans statut pro)'}`, b.notaire)}
+        ${row('Travaux', b.travaux)}
+        ${b.extras ? row('Frais annexes (architecte, géomètre, compteurs…)', b.extras) : ''}
+        ${row('Diagnostics, assurances, divers', b.divers)}
+        ${row(`Frais financiers (${Math.round(b.days)} j de portage)`, b.interest + b.finFee)}
+        ${row('Taxe foncière et assurance', b.tf)}
+        ${row('Prix de revient', b.PR, 'tot')}
+        ${b.units.map(u => row(`Revente : ${esc(u.label)}`, u.v)).join('')}
+        ${row('Honoraires d\'agence (4 %)', -b.agentFees)}
+        ${row(`TVA (${b.tva.regime})`, -b.tva.net)}
+        ${row('Marge brute', b.profit, 'tot')}
+        ${b.share ? row('Part de l\'investisseur (50 %)', -b.share) : ''}
+        ${row(G.isSoc() ? 'Impôt sur les sociétés' : 'Impôt + cotisations (≈ 45 %)', -b.impot)}
+        ${row('Net pour toi', b.net, 'tot')}
+        ${row('Apport à verser à l\'acte', b.apport)}
+        </tbody></table>
+        ${strat.urba ? `<p class="muted">Autorisation requise : ${strat.urba === 'DPdiv' ? 'déclaration préalable de division' : 'déclaration préalable'}${p.abf ? ' + avis ABF' : ''}, puis 2 mois de recours des tiers.</p>` : ''}`;
+      body.querySelectorAll('#strats button').forEach(bt => bt.classList.toggle('on', bt.dataset.s === st.strat));
+    };
+    body.querySelectorAll('#strats button').forEach(bt => bt.addEventListener('click', () => { st.strat = bt.dataset.s; if (!locked) ps.strat = st.strat; draw(); }));
+    const pp = body.querySelector('#pp');
+    pp.addEventListener('input', () => { const v = +pp.value; if (v > 0) { st.P = v; draw(); } });
+    const pf = body.querySelector('#pf');
+    pf.addEventListener('change', () => { st.fin = pf.value; draw(); });
+    draw();
+  });
+}
+
+G.showBilanReel = async (pid, b) => {
+  const pr = G.s.props[pid].o.prevision;
+  const row = (l, a, r) => `<tr><td>${l}</td><td class="n">${eur(a)}</td><td class="n">${eur(r)}</td></tr>`;
+  await UI.panel('Bilan de l\'opération : ' + PDEF(pid).short, `
+    <div class="kpi ${b.ratio >= 0.15 ? 'ok' : b.ratio > 0 ? 'mid' : 'bad'}"><span>Marge réelle</span><b>${eur(b.profit)}</b><span>${pct(b.ratio)} du prix de revient · ${b.days} jours de portage · net pour toi ${eur(b.net)}</span></div>
+    <table class="bil"><thead><tr><th></th><th class="n">Prévu</th><th class="n">Réel</th></tr></thead><tbody>
+    ${row('Prix d\'achat', pr.P, b.P)}${row('Notaire', pr.notaire, b.notaire)}${row('Travaux', pr.travaux, b.travaux)}${row('Frais annexes', pr.extras, b.extras)}
+    ${row('Frais financiers', pr.interest + pr.finFee, b.interest + b.finFee)}${row('Prix de revient', pr.PR, b.PR)}${row('Chiffre d\'affaires', pr.CA, b.CA)}
+    ${row('Honoraires', pr.agentFees, b.agentFees)}${row('TVA', pr.tva.net, b.tva.net)}${row('Marge brute', pr.profit, b.profit)}${row('Part investisseur', pr.share, b.share)}${row('Impôt', pr.impot, b.impot)}${row('Net pour toi', pr.net, b.net)}
+    </tbody></table><p class="muted">Ton réseau gagne en confiance : notaire, financeur, agents et artisans impliqués passent au niveau supérieur.</p>`);
+};
+
+async function panelReseau() {
+  const ids = Object.keys(CONTACTS).filter(G.met);
+  const perks = {
+    claire: t => `Finance jusqu'à ${eur([0, 120000, 250000, 400000, 600000, 1000000][t])}`,
+    sandrine: t => t >= 2 ? (t >= 3 ? "Appui en négo + off-market" : 'Appui en négociation') : 'Niveau 2 : appui en négociation',
+    kevin: t => t >= 2 ? (t >= 3 ? 'Appui en négo + off-market' : 'Appui en négociation') : 'Niveau 2 : appui en négociation',
+    tardieu: t => t >= 2 ? 'Actes signés sans retard' : 'Niveau 2 : arrête de traîner',
+    bertrand: t => `Taux −${((Math.max(0, t - 1)) * 0.25).toFixed(2).replace('.', ',')} pt`,
+  };
+  const art = t => t >= 2 ? '−5 % sur les devis' : 'Niveau 2 : −5 % sur les devis';
+  await UI.panel('Mon réseau', `<p class="muted">${ids.length} contacts · la confiance monte à chaque opération réussie ensemble.</p><div class="cards">${ids.map(id => {
+    const c = CONTACTS[id], t = G.trust(id);
+    const cv = charCanvas(c.pal, 0, 3).toDataURL();
+    return `<div class="card2 ct"><img src="${cv}" alt="" width="48" height="48"><div><h3>${esc(c.name)}</h3><p>${esc(c.role)}</p><p class="stars">${'★'.repeat(t)}${'☆'.repeat(5 - t)}</p><p class="muted">${esc((perks[id] || (c.art ? art : () => ''))(t))}</p></div></div>`;
+  }).join('')}</div>`);
+}
+
+async function panelObjectifs() {
+  const m = G.s.missions;
+  await UI.panel('Objectifs', `<ul class="obj">${Object.keys(MISSIONS).filter(k => m[k]).map(k => `<li class="${m[k]}"><b>${m[k] === 'done' ? '✔' : '▶'} ${esc(MISSIONS[k].title)}</b><span>${esc(MISSIONS[k].desc)}</span></li>`).join('')}</ul>
+    <p class="muted">Objectif final : racheter le Grand Hôtel Lumière, à ${CAPITAL}.</p>`);
+}
+
+async function panelFinances() {
+  const s = G.s;
+  const engaged = Object.keys(s.props).filter(id => ['accord', 'compromis', 'detenu', 'travaux', 'vente'].includes(s.props[id].status));
+  await UI.panel('Finances', `<div class="kpi ${s.cash >= 0 ? 'ok' : 'bad'}"><span>Trésorerie</span><b>${eur(s.cash)}</b><span>${STRUCT[s.structure]} · réputation ${s.rep}/100 · ${s.opsDone} opération(s) réalisée(s)</span></div>
+    <table class="bil"><tbody>
+    <tr><td>Indice du marché local</td><td class="n">${(s.market * 100).toFixed(1).replace('.', ',')}</td></tr>
+    <tr><td>Taux bancaire in fine</td><td class="n">${pct(G.finOptions().banque.rate)}</td></tr>
+    <tr><td>Capacité de Claire</td><td class="n">${eur(G.claireCap())}</td></tr>
+    ${Object.entries(s.yearProfit).map(([y, v]) => `<tr><td>Marges réalisées en ${y}</td><td class="n">${eur(v)}</td></tr>`).join('')}
+    </tbody></table>
+    <h3>Opérations en cours</h3>${engaged.length ? `<ul class="units">${engaged.map(id => `<li>${esc(PDEF(id).name)} : ${STATUS[s.props[id].status]}</li>`).join('')}</ul>` : '<p class="muted">Aucune.</p>'}
+    <p class="muted">Charges fixes : coloc 500 €/mois${s.structure !== 'aucun' ? ' + frais de structure' : ''}. Faillite si le découvert dépasse ${eur(s.mode === 'kaizo' ? -3000 : -8000)} au 1er du mois.</p>`);
+}
+
+async function panelOps() {
+  const ids = Object.keys(G.s.props).filter(id => G.s.props[id].status !== 'hidden');
+  await UI.panel('Mes biens et opérations', `<div class="cards">${ids.map(id => {
+    const p = PDEF(id), ps = G.s.props[id];
+    return `<div class="card2"><h3>${esc(p.name)}</h3><p>${STATUS[ps.status]} · ${ps.deal ? 'accord ' + eur(ps.deal) : 'affiché ' + eur(ps.ask)}${ps.result ? ` · marge ${eur(ps.result.profit)}` : ''}</p><p class="muted">${esc(BMAP[p.building].name)}${p.offMarket ? ' · off-market' : ''}</p>${['perdu', 'vendu'].includes(ps.status) ? '' : `<button data-f data-id="${id}">Dossier et bilan</button>`}</div>`;
+  }).join('')}</div>`, body => body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => panelProp(b.dataset.id))));
+}
+
+async function panelJournal() {
+  await UI.panel('Journal', `<ul class="jr">${G.s.journal.map(j => `<li><span>${esc(dateShort(j.d))}</span>${esc(j.t)}</li>`).join('') || '<li>Rien pour le moment.</li>'}</ul>`);
+}
+
+async function panelDVF() {
+  const rows = [];
+  for (const id of Object.keys(G.s.props)) {
+    const p = PDEF(id);
+    if (!p || G.s.props[id].status === 'hidden') continue;
+    for (const s of p.strats) for (const u of s.units) if (u.m2) rows.push([u.label, p.zone, Math.round(u.m2 * G.s.market)]);
+  }
+  await UI.panel('DVF : ventes réelles du secteur', `<p class="muted">Prix au m² constatés sur des ventes récentes comparables (base publique DVF), selon l'état du bien.</p>
+    <table class="bil"><thead><tr><th>Type de bien</th><th>Zone</th><th class="n">€/m²</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${r[1]}</td><td class="n">${r[2].toLocaleString('fr-FR')} €</td></tr>`).join('')}</tbody></table>`);
+}
+
+const LEXIQUE = [
+  ['Marchand de biens (MDB)', "Professionnel qui achète des biens pour les revendre avec une marge, souvent après travaux ou division. Il s'engage à revendre sous 5 ans."],
+  ['Compte à rebours', "On part du prix de revente estimé, on retire la marge visée, les travaux, les frais et l'impôt : on obtient le prix d'achat maximum."],
+  ['Prix de revient', 'Prix d\'achat + notaire + travaux + frais annexes + frais financiers + taxes pendant le portage.'],
+  ['Marge cible', 'En général 15 à 20 % du prix de revient. En dessous, le moindre aléa mange tout le bénéfice.'],
+  ['Frais de notaire réduits', "Un MDB qui s'engage à revendre sous 5 ans paie des droits réduits : environ 2,5 à 3 % au lieu de 7 à 8 %."],
+  ['Compromis et conditions suspensives', "Avant-contrat qui engage les deux parties. Les conditions suspensives (prêt, autorisation d'urbanisme…) permettent de se retirer sans pénalité si elles ne se réalisent pas."],
+  ['Clause pénale', 'Si tu renonces sans motif valable, tu dois en général 10 % du prix au vendeur.'],
+  ['PLU', "Plan local d'urbanisme : il fixe ce qu'on peut construire, diviser, et combien de places de stationnement il faut."],
+  ['Déclaration préalable (DP)', 'Autorisation pour des travaux modérés ou une division sans voie commune. Instruction en 1 mois, 2 mois aux abords d\'un monument historique (ABF).'],
+  ['Purge des recours', "Après l'affichage de l'autorisation, les tiers ont 2 mois pour la contester. Un MDB attend la purge avant d'acheter."],
+  ['Division en lots', 'Transformer une maison ou un immeuble en plusieurs logements, vendus séparément plus cher au m².'],
+  ['Division parcellaire', "Détacher un terrain à bâtir d'une grande parcelle. Bornage par un géomètre, DP de division, viabilisation."],
+  ['TVA sur marge', "Pour un terrain à bâtir acheté à un particulier, la TVA ne porte que sur la marge (prix de vente − prix d'achat)."],
+  ['TVA sur le prix total', 'Si les travaux remettent l\'immeuble à neuf, la revente est taxée comme du neuf : 20 % du prix, moins la TVA des travaux.'],
+  ['Précommercialisation', 'Vendre les lots avant la fin des travaux pour réduire la durée de portage et rassurer les financeurs.'],
+  ['Financement in fine', "Prêt dont on ne rembourse que les intérêts pendant l'opération, et le capital à la revente."],
+  ['Co-investissement', "Un investisseur apporte les fonds et partage la marge (souvent 50/50) au lieu de prendre des intérêts."],
+  ['IS des PME', "15 % jusqu'à 42 500 € de bénéfice annuel, 25 % au-delà."],
+  ['Holding', 'Société qui détient ta SAS. Les dividendes remontent quasiment sans impôt (régime mère-fille) pour être réinvestis.'],
+  ['DVF', 'Demandes de valeurs foncières : base publique des prix de vente réels, pour estimer sans se raconter d\'histoires.'],
+];
+async function panelLexique() {
+  await UI.panel('Lexique du marchand de biens', `<dl class="lex">${LEXIQUE.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>
+    <p class="muted">Jeu pédagogique : chiffres et règles simplifiés. Pour une vraie opération, fais-toi accompagner par un notaire et un expert-comptable.</p>`);
+}
+
+async function startMenu() {
+  const opts = [
+    ['Objectifs', panelObjectifs], ['Mes biens et bilans', panelOps], ['Réseau', panelReseau], ['Finances', panelFinances],
+    ['Attendre…', waitMenu], ['Journal', panelJournal], ['Lexique MDB', panelLexique],
+    ['Sauvegarder', async () => UI.toast(G.saveManual() ? 'Partie sauvegardée' : 'Sauvegarde impossible')],
+    ['Nouvelle partie', async () => { const i = await UI.choose('Effacer la partie en cours et recommencer ?', ['Non', 'Oui, recommencer']); if (i === 1) { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* rien */ } location.reload(); } }],
+  ];
+  const i = await UI.choose(null, opts.map(o => o[0]));
+  if (i >= 0) await opts[i][1]();
+}
+
+// ---------- PNJ ----------
+function spawnTownsfolk() {
+  E.npcs.length = 0;
+  [[8, 10, 0], [30, 10, 1], [15, 21, 2], [35, 29, 3]].forEach(([x, y, t]) => E.addNpc({ x, y, pal: TIPS[t][1], tip: t, wander: 2 }));
+  if (G.s.flags.hugoMet) spawnHugo();
+}
+function spawnHugo() { E.addNpc({ id: 'hugo', x: 23, y: 22, pal: 'hugo', dir: 0 }); }
+
+async function talk(n) {
+  if (n.id === 'hugo') {
+    if (G.s.day - G.s.lastQuiz < 30) return UI.say('Hugo Lacombe', "Encore toi ? J'ai trois visites cet après-midi, moi. Reviens dans quelques semaines pour ta revanche.");
+    const i = await UI.choose("Hugo : « Une revanche ? Le perdant paie les cafés. »", ['Accepter le duel', 'Pas maintenant'], { who: 'Hugo Lacombe' });
+    if (i !== 0) return;
+    G.s.lastQuiz = G.s.day;
+    if (await Battle.quiz(5)) { G.repUp(3); await UI.say('Hugo Lacombe', "Grmbl. OK, tu connais ton sujet."); }
+    else await UI.say('Hugo Lacombe', 'Les cafés sont pour toi !');
+    return;
+  }
+  const t = TIPS[n.tip];
+  await UI.say(t[0], t[2]);
+}
+
+// ---------- titre, démarrage ----------
+function startWorld() {
+  const s = G.s;
+  Object.assign(E.player, { x: s.pos.x, y: s.pos.y, px: s.pos.x * T, py: s.pos.y * T, dir: s.pos.dir, pal: s.look });
+  PALS.me = PALS[s.look];
+  spawnTownsfolk();
+  E.isBlocked = () => UI.active() || G.busy > 0;
+  E.onDoor = id => G.run(() => (BMAP[id].noEnter || !id.startsWith('p_') && !id.startsWith('s_')) ? (PLACES[id] ? PLACES[id]() : UI.say(null, BMAP[id].name)) : propDoor(id));
+  E.onTalk = n => G.run(() => talk(n));
+  E.onLocation = id => { UI.locEl.textContent = id ? BMAP[id].name : ''; UI.locEl.classList.toggle('on', !!id); };
+  G.hud(); G.refreshSigns();
+  document.getElementById('hud').hidden = false;
+}
+
+async function titleScreen() {
+  const saved = G.load();
+  const el = document.createElement('div');
+  el.className = 'title';
+  el.innerHTML = `<div class="logo"><small>${REGION}</small><h1>Marchand de Biens</h1><p>Édition Émeraude</p></div>
+    <div class="tbtn">${saved && !saved.over ? `<button data-a="cont">Continuer : ${esc(saved.name)}, ${esc(dateShort(saved.day))}</button>` : ''}<button data-a="new">Nouvelle partie</button></div>
+    <p class="hint">Flèches ou ZQSD pour bouger · Espace : A · Échap : B · M : menu</p>`;
+  UI.screen.appendChild(el);
+  const choice = await new Promise(res => {
+    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => res(b.dataset.a)));
+    const btns = [...el.querySelectorAll('button')]; let i = 0; btns[0].classList.add('cur');
+    UI.stack.push({ el, key: k => {
+      if (k === 'up' || k === 'down') { btns[i].classList.remove('cur'); i = (i + (k === 'up' ? -1 : 1) + btns.length) % btns.length; btns[i].classList.add('cur'); }
+      if (k === 'a') res(btns[i].dataset.a);
+    } });
+  });
+  UI.stack.pop(); el.remove();
+  if (choice === 'cont') { G.s = saved; startWorld(); UI.toast(`Bon retour, ${G.s.name} !`); return; }
+  await newGame();
+}
+
+async function newGame() {
+  const v = await new Promise(res => {
+    UI.panel('Nouvelle partie', `<form id="ng" class="ng">
+      <label for="nm">Ton prénom</label><input id="nm" maxlength="12" value="Alex" autocomplete="off">
+      <span class="lab">Ton allure</span><div class="seg" id="looks">${['hero0', 'hero1', 'hero2'].map((k, i) => `<button type="button" data-f data-l="${k}" class="${i ? '' : 'on'}"><img src="${charCanvas(k, 0, 3).toDataURL()}" alt="Allure ${i + 1}" width="48" height="48"></button>`).join('')}</div>
+      <span class="lab">Difficulté</span><div class="seg" id="modes"><button type="button" data-f data-m="normal" class="on">Normal</button><button type="button" data-f data-m="kaizo">Kaizo</button></div>
+      <p class="muted" id="mdesc">Normal : un marché qui monte doucement. Faillite possible, mais tu peux recharger ta sauvegarde manuelle.</p>
+      <button type="submit" data-f class="go">Arriver à ${TOWN}</button></form>`, (body, close) => {
+      let look = 'hero0', mode = 'normal';
+      body.querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => { look = b.dataset.l; body.querySelectorAll('[data-l]').forEach(x => x.classList.toggle('on', x === b)); }));
+      body.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => {
+        mode = b.dataset.m; body.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b));
+        body.querySelector('#mdesc').textContent = mode === 'kaizo' ? 'Kaizo : marché qui baisse, taux qui montent, aléas doublés, vendeurs coriaces. La faillite efface la sauvegarde.' : 'Normal : un marché qui monte doucement. Faillite possible, mais tu peux recharger ta sauvegarde manuelle.';
+      }));
+      body.querySelector('#ng').addEventListener('submit', e => { e.preventDefault(); const name = body.querySelector('#nm').value.trim() || 'Alex'; close(); res({ name, look, mode }); });
+    }).then(() => res(null));
+  });
+  if (!v) return titleScreen();
+  G.s = G.newState(v.name, v.look, v.mode);
+  G.initProps();
+  startWorld();
+  await G.run(async () => {
+    await UI.say(null, `Le car te dépose à ${TOWN}, petit port de la ${REGION}. Dans ton sac : trois chemises, un ordinateur… et ta carte de membre de l'incubateur Greenbull. Sur ton compte : 0 €.`);
+    await UI.say('Marc Taurel', `(au téléphone) ${v.name} ? Marc, ton coach Greenbull ! Pose tes affaires à la coloc et passe me voir à l'incubateur, le grand bâtiment vert au nord. On va faire de toi un marchand de biens !`);
+    G.log(`Arrivée à ${TOWN}. Objectif : devenir marchand de biens.`);
+  });
+}
+
+// ---------- entrées ----------
+const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', z: 'up', w: 'up', s: 'down', q: 'left', a: 'left', d: 'right', ' ': 'a', Enter: 'a', k: 'a', Escape: 'b', x: 'b', Backspace: 'b', j: 'b', m: 'start', Tab: 'start' };
+function press(k) {
+  if (UI.handle(k)) return;
+  if (!G.s || G.busy) return;
+  if (['up', 'down', 'left', 'right', 'b'].includes(k)) E.held.add(k);
+  if (k === 'a') G.run(async () => E.interact());
+  if (k === 'start') G.run(startMenu);
+}
+function release(k) { E.held.delete(k); }
+addEventListener('keydown', e => {
+  const tag = e.target.tagName;
+  if ((tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') && e.key !== 'Escape') return;
+  const k = KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (!k) return;
+  e.preventDefault();
+  if (e.repeat && ['a', 'b', 'start'].includes(k)) return;
+  if (e.repeat && UI.active()) { UI.handle(k); return; }
+  if (e.repeat) return;
+  press(k);
+});
+addEventListener('keyup', e => { const k = KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (k) release(k); });
+addEventListener('blur', () => E.held.clear());
+document.querySelectorAll('[data-k]').forEach(b => {
+  const k = b.dataset.k;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(k); });
+  const up = () => release(k);
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+});
+
+UI.init(document.getElementById('screen'), document.getElementById('panels'));
+E.init(document.getElementById('cv'));
+titleScreen();

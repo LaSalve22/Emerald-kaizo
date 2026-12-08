@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marchand de Biens : Édition Émeraude</title>
+<meta name="claude:search" content="Jeu de rôle en pixel art façon console portable 16 bits : on incarne un aspirant marchand de biens sans argent qui arrive dans un petit port imaginaire. On se déplace sur la carte, on se constitue un réseau, on négocie en duels au tour par tour, puis on signe compromis, financements, autorisations d'urbanisme et chantiers pour revendre avec une marge. Simulation immobilière pédagogique, style RPG rétro.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE  : un RPG de poche rétro, chaleureux et malin, qui apprend le métier de marchand de biens.
+   IDEA   : une console portable émeraude, comme celle qu'on glissait dans sa poche, avec son écran.
+   PICTURE: la ville pixel art elle-même, au centre de la coque, entourée des boutons.
+   COLOUR+TYPE : coque émeraude profonde, boutons or et prune, écran aux couleurs de la ville ; Pixelify Sans partout.
+   LAYOUT : coque centrée, écran 3:2 en haut, croix et boutons dessous ; panneaux papier par-dessus la coque. */
+:root{color-scheme:dark;--shell:#0f6b56;--shell2:#0a4d3e;--edge:#08392e;--gold:#f2c94c;--plum:#7d2e5b;--ink:#1d2621;--paper:#fbf6e8;--night:#0d1714}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 700px at 50% 0%,#1d3a32,var(--night));color:#e9efe9;font:16px/1.5 "Pixelify Sans",ui-monospace,monospace;font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0;display:flex;flex-direction:column;align-items:center;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{width:min(100%,780px);padding:12px 8px 20px}
+.shell{position:relative;background:linear-gradient(170deg,#138069,var(--shell) 40%,var(--shell2));border-radius:22px 22px 60px 22px;padding:clamp(12px,3vw,26px);box-shadow:inset 0 3px 0 rgba(255,255,255,.18),inset 0 -6px 0 var(--edge),0 18px 40px rgba(0,0,0,.5)}
+.brand{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#bfe7da;margin:0 6px 8px;letter-spacing:.02em}
+.brand b{color:var(--gold);font-weight:700}
+.led{width:8px;height:8px;border-radius:50%;background:#ff5a5a;box-shadow:0 0 8px #ff5a5a;display:inline-block;margin-right:6px}
+.bezel{background:#1d2229;border-radius:10px 10px 26px 10px;padding:clamp(8px,2vw,16px);box-shadow:inset 0 0 0 2px #0b0e12}
+.screen{position:relative;aspect-ratio:3/2;width:100%;overflow:hidden;background:#000;container-type:inline-size;font-size:clamp(12px,2.6cqi,19px);line-height:1.35;color:var(--ink);user-select:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#hud{position:absolute;top:2.5%;left:2%;right:2%;display:flex;justify-content:space-between;pointer-events:none;font-size:.8em;z-index:2}
+#hud span{background:rgba(255,255,255,.92);border:2px solid #2d3b55;border-radius:6px;padding:.1em .5em;font-weight:600}
+#hud .neg{color:#b3261e}
+#loc{position:absolute;left:2%;bottom:3%;background:#2d3b55;color:#fff;font-size:.8em;padding:.15em .6em;border-radius:5px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:2}
+#loc.on{opacity:1}
+.dlg{position:absolute;left:2%;right:2%;bottom:2.5%;min-height:29%;background:#fff;border:3px solid #2d3b55;border-radius:8px;box-shadow:inset 0 0 0 3px #e3ecf7;padding:.55em .9em;z-index:20;cursor:pointer}
+.dlg .who{position:absolute;top:-1.15em;left:.6em;background:var(--shell);color:#fff;font-weight:600;font-size:.85em;padding:.05em .6em;border-radius:5px;border:2px solid #2d3b55}
+.dlg .txt{white-space:pre-wrap}
+.dlg .nxt{position:absolute;right:.6em;bottom:.2em;color:#c0392b;opacity:0}
+.dlg.done .nxt{opacity:1;animation:bob .6s steps(2) infinite}
+.choose{position:absolute;inset:0;z-index:21}
+.choose .dlg{cursor:default}
+.menu{position:absolute;right:2%;bottom:34%;max-width:72%;max-height:62%;overflow:auto;background:#fff;border:3px solid #2d3b55;border-radius:8px;box-shadow:inset 0 0 0 3px #e3ecf7;padding:.3em 0}
+.choose:not(:has(.dlg)) .menu{bottom:2.5%}
+.it{display:flex;flex-wrap:wrap;gap:0 .6em;align-items:baseline;padding:.12em .8em .12em 1.4em;cursor:pointer;position:relative}
+.it .nt{font-size:.78em;color:#55606b}
+.it.cur::before{content:"▶";position:absolute;left:.45em;color:#c0392b;font-size:.8em;top:.25em}
+.it.cur{background:#eef5ff}
+.it.off{color:#a3a9b0}
+.toast{position:absolute;top:12%;left:50%;transform:translateX(-50%);background:var(--gold);color:#3a2a00;border:2px solid #6b4e00;border-radius:6px;padding:.25em .8em;font-size:.85em;font-weight:600;z-index:40;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;transition:opacity .4s}
+.toast.out{opacity:0}
+.flash{position:absolute;inset:0;background:#fff;z-index:50;animation:fl .45s}
+.battle{position:absolute;inset:0;z-index:15}
+.battle .bg{position:absolute;inset:0;background:linear-gradient(#bfe6f7 0 38%,#d7efc6 38% 100%)}
+.battle .bg::before,.battle .bg::after{content:"";position:absolute;border-radius:50%;background:#a9d38f;box-shadow:inset 0 -4px 0 #87b56c}
+.battle .bg::before{width:34%;height:10%;right:8%;top:34%}
+.battle .bg::after{width:38%;height:11%;left:4%;top:60%}
+.battle .spr{position:absolute;width:21%;aspect-ratio:1}
+.battle .spr canvas{width:100%;height:100%;image-rendering:pixelated}
+.battle .spr.opp{right:14%;top:8%}
+.battle .spr.me{left:12%;top:36%;width:24%}
+.battle .spr.hit{animation:hit .35s steps(2) 2}
+.battle .card{position:absolute;background:#fffdf3;border:3px solid #2d3b55;border-radius:8px 8px 8px 0;padding:.25em .7em;width:44%}
+.battle .card.opp{left:3%;top:6%}
+.battle .card.me{right:3%;top:40%;border-radius:8px 8px 0 8px}
+.battle .nm{font-weight:700}
+.battle .bar{display:flex;gap:.4em;align-items:center;font-size:.72em}
+.battle .bar i{flex:1;height:.7em;background:#3b3b3b;border-radius:4px;padding:2px;display:block}
+.battle .bar b{display:block;height:100%;width:100%;background:#3fbf5b;border-radius:2px;transition:width .5s}
+.battle .bar b.mid{background:#e8b923}.battle .bar b.lo{background:#d9433b}
+.battle .sub{font-size:.7em;color:#55606b}
+.title{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2em;background:linear-gradient(#0f6b56,#0a3d32);color:#fff;text-align:center}
+.title::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 2px,transparent 2px 4px);pointer-events:none}
+.logo small{color:#bfe7da;font-size:.9em}
+.logo h1{margin:.1em 0 0;font-size:2.6em;line-height:1;color:var(--gold);text-shadow:3px 3px 0 #3a2a00}
+.logo p{margin:.2em 0 0;font-size:1.1em;color:#ffe8a3}
+.tbtn{display:flex;flex-direction:column;gap:.4em;min-width:58%}
+.tbtn button{font:inherit;font-size:1em;background:#fff;color:var(--ink);border:3px solid #2d3b55;border-radius:8px;padding:.3em .8em;cursor:pointer}
+.tbtn button.cur,.tbtn button:hover{background:var(--gold)}
+.title .hint{font-size:.7em;color:#bfe7da;margin:0}
+#panels{position:absolute;inset:0;pointer-events:none;z-index:60}
+.panel{pointer-events:auto;position:absolute;inset:0;background:var(--paper);color:var(--ink);border-radius:18px;border:4px double #2d3b55;display:flex;flex-direction:column;overflow:hidden}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;background:var(--shell);color:#fff}
+.ph h2{margin:0;font-size:20px;line-height:1.1;text-wrap:balance}
+.ph .x{font:inherit;font-size:14px;background:#fff;color:var(--ink);border:2px solid #2d3b55;border-radius:6px;padding:6px 10px;min-height:40px;cursor:pointer;flex:none}
+.pb{overflow:auto;padding:12px 16px 20px;font-size:15px}
+.pb h3{margin:.8em 0 .3em;font-size:17px}
+.pb button,.pb select,.pb input{font:inherit;font-size:16px}
+.pb button{background:#fff;border:2px solid #2d3b55;border-radius:6px;padding:6px 12px;min-height:40px;cursor:pointer;color:var(--ink)}
+.pb button:hover:not(:disabled){background:#fff4cc}
+.pb button:disabled{opacity:.45;cursor:not-allowed}
+.pb :focus-visible{outline:3px solid #c0392b;outline-offset:2px}
+.muted{color:#5a6660;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}
+.card2{background:#fff;border:2px solid #cfd8cf;border-radius:10px;padding:10px 12px}
+.card2 h3{margin:0 0 4px;font-size:16px}
+.card2 p{margin:2px 0}
+.card2 .big{font-size:22px;font-weight:700;color:var(--shell)}
+.card2.ct{display:flex;gap:10px;align-items:flex-start}
+.card2.ct img{image-rendering:pixelated;background:#e8f3ec;border-radius:8px;flex:none}
+.stars{color:#c98f12;letter-spacing:2px}
+.sim{background:#fff;border:2px solid #cfd8cf;border-radius:10px;padding:10px 12px;margin-top:8px}
+.row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:8px}
+.lab{font-weight:600;width:8em;flex:none}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button.on{background:var(--gold);border-color:#6b4e00}
+.row input,.row select{border:2px solid #2d3b55;border-radius:6px;padding:6px 8px;min-height:40px;background:#fff;color:var(--ink);flex:1 1 180px;max-width:100%}
+.kpi{display:flex;flex-direction:column;border-radius:10px;padding:8px 12px;margin:8px 0;border:2px solid}
+.kpi b{font-size:clamp(24px,5vw,34px);line-height:1.1}
+.kpi.ok{background:#e6f6ec;border-color:#2e8b57}.kpi.mid{background:#fff6dc;border-color:#c98f12}.kpi.bad{background:#fdecea;border-color:#c0392b}
+.kpi2{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:6px}
+.bil{width:100%;border-collapse:collapse;font-size:15px}
+.bil td,.bil th{padding:4px 6px;border-bottom:1px solid #e3e6df;text-align:left}
+.bil .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bil tr.tot td{font-weight:700;border-top:2px solid #2d3b55}
+.units{margin:4px 0;padding-left:1.2em}
+.obj{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.obj li{background:#fff;border:2px solid #cfd8cf;border-radius:10px;padding:8px 12px;display:flex;flex-direction:column}
+.obj li.done{opacity:.65}
+.obj li.active{border-color:var(--gold)}
+.jr{list-style:none;padding:0;margin:0}
+.jr li{padding:4px 0;border-bottom:1px solid #e3e6df}
+.jr span{display:inline-block;min-width:4.5em;color:#5a6660}
+.lex dt{font-weight:700;margin-top:8px}.lex dd{margin:0 0 4px}
+.ng{display:grid;gap:10px;max-width:460px}
+.ng input{border:2px solid #2d3b55;border-radius:6px;padding:8px;min-height:44px}
+.ng img{image-rendering:pixelated}
+.ng .go{background:var(--gold);font-weight:700;min-height:48px}
+.pad{display:grid;grid-template-columns:auto 1fr auto;align-items:center;margin-top:clamp(14px,3vw,24px);gap:10px;touch-action:none}
+.dpad{display:grid;grid-template-columns:repeat(3,clamp(40px,10vw,54px));grid-template-rows:repeat(3,clamp(40px,10vw,54px))}
+.dpad button,.ab button,.ss button{font:inherit;border:0;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.dpad button{background:#1f2429;color:#8f9aa3;box-shadow:inset 0 -4px 0 #0c0f12;font-size:16px}
+.dpad .u{grid-area:1/2;border-radius:8px 8px 0 0}.dpad .l{grid-area:2/1;border-radius:8px 0 0 8px}.dpad .r{grid-area:2/3;border-radius:0 8px 8px 0}.dpad .d{grid-area:3/2;border-radius:0 0 8px 8px}
+.dpad i{grid-area:2/2;background:#1f2429}
+.ab{display:flex;gap:clamp(10px,3vw,22px);transform:rotate(-18deg);padding-right:6px}
+.ab button{width:clamp(50px,13vw,66px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a8447a,var(--plum));color:#ffd6ea;font-weight:700;font-size:18px;box-shadow:inset 0 -5px 0 #4a1a36,0 3px 0 rgba(0,0,0,.3)}
+.ab .a{margin-top:-24px}
+.ss{display:flex;justify-content:center;gap:16px;align-self:end}
+.ss button{background:#13493c;color:#bfe7da;border-radius:12px;padding:6px 12px;font-size:12px;min-height:32px;box-shadow:inset 0 -3px 0 #08392e;transform:rotate(-18deg)}
+.dpad button:active,.ab button:active,.ss button:active{filter:brightness(1.3)}
+.keys{color:#9fbfb4;font-size:14px;text-align:center;margin:14px 8px 0;text-wrap:balance}
+.keys kbd{font:inherit;background:#1d2e29;border:1px solid #3c5a50;border-radius:4px;padding:0 5px;color:#e9efe9}
+.note{color:#7f9a90;font-size:13px;text-align:center;margin:6px 8px 0}
+/* chiffres : VT323, plus lisible que le pixel arrondi pour les montants */
+.bil .n,.kpi b,.card2 .big,.kpi2 b,#hud span{font-family:VT323,ui-monospace,monospace;font-weight:400;letter-spacing:.02em}
+.bil .n,.kpi2 b{font-size:1.25em}#hud span{font-size:1.2em}.kpi b{font-size:clamp(30px,6vw,42px)}.card2 .big{font-size:28px}
+@keyframes bob{50%{transform:translateY(3px)}}
+@keyframes fl{from{opacity:1}to{opacity:0}}
+@keyframes hit{50%{opacity:.2;transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){.dlg.done .nxt,.battle .spr.hit,.flash{animation:none}.battle .bar b{transition:none}}
+@media(max-width:700px){.panel{position:fixed;inset:0;border-radius:0;border-width:0}}
+@media(max-width:600px){.lab{width:auto;flex-basis:100%}.ph h2{font-size:17px}.pb{padding:10px 12px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="shell">
+    <div class="brand"><span><span class="led"></span>POWER</span><b>GREENBULL · MDB</b></div>
+    <div class="bezel">
+      <div class="screen" id="screen">
+        <canvas id="cv" width="240" height="160" aria-label="Carte du jeu"></canvas>
+        <div id="hud" hidden></div>
+        <div id="loc"></div>
+      </div>
+    </div>
+    <div class="pad">
+      <div class="dpad"><button class="u" data-k="up" aria-label="Haut">▲</button><button class="l" data-k="left" aria-label="Gauche">◀</button><i></i><button class="r" data-k="right" aria-label="Droite">▶</button><button class="d" data-k="down" aria-label="Bas">▼</button></div>
+      <div class="ss"><button data-k="start" aria-label="Menu">MENU</button></div>
+      <div class="ab"><button class="b" data-k="b" aria-label="Bouton B (retour, courir)">B</button><button class="a" data-k="a" aria-label="Bouton A (action)">A</button></div>
+    </div>
+    <div id="panels"></div>
+  </div>
+  <p class="keys">Clavier : <kbd>flèches</kbd> ou <kbd>ZQSD</kbd> pour bouger · <kbd>Espace</kbd> = A · <kbd>Échap</kbd> = B (maintenir pour courir) · <kbd>M</kbd> = menu</p>
+  <p class="note">Jeu pédagogique : règles et chiffres simplifiés, univers et personnages fictifs.</p>
+</div>
+<script src="src/finance.js"></script>
+<script src="src/data.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/battle.js"></script>
+<script src="src/game.js"></script>
+<script src="src/places.js"></script>
+</body>
+</html>
