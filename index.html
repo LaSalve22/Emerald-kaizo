@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1a17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Marchand de Biens">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>Marchand de Biens : Édition Émeraude</title>
 <meta name="claude:search" content="Jeu de rôle façon console portable moderne, avec portraits illustrés et dialogues en surcouche : on incarne un aspirant marchand de biens sans argent qui arrive dans un petit port imaginaire. On se déplace sur la carte, on se constitue un réseau, on négocie en duels au tour par tour, puis on signe compromis, financements, autorisations d'urbanisme et chantiers pour revendre avec une marge. Simulation immobilière pédagogique, mini-jeux de chantier, conditions suspensives et précommercialisation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,6 +24,10 @@
 :root{color-scheme:dark;--shell:#0f6b56;--shell2:#0a4d3e;--edge:#08392e;--gold:#f2c94c;--plum:#7d2e5b;--ink:#1d2621;--paper:#fbf6e8;--night:#0d1714}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+/* jeu : pas de sélection de texte, de loupe ni de menu copier-coller au toucher long */
+html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+button,a,.screen,.pad{touch-action:manipulation}
 html,body{margin:0;height:100%}
 body{background:radial-gradient(1200px 700px at 50% 0%,#1d3a32,var(--night));color:#e9efe9;font:16px/1.5 Nunito,ui-monospace,monospace;font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0;display:flex;flex-direction:column;align-items:center;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 .wrap{width:min(100%,780px);padding:12px 8px 20px}
@@ -370,5 +381,11 @@ img.pti{image-rendering:auto!important;border-radius:12px;object-fit:cover;backg
 <script src="src/interior.js"></script>
 <script src="src/works.js"></script>
 <script src="src/places.js"></script>
+<script>
+// toucher long : ni menu contextuel, ni sélection (sauf dans les champs de saisie)
+const editable = t => t && t.closest && t.closest('input,textarea,[contenteditable]');
+document.addEventListener('contextmenu', e => { if (!editable(e.target)) e.preventDefault(); });
+document.addEventListener('selectstart', e => { if (!editable(e.target)) e.preventDefault(); });
+</script>
 </body>
 </html>
