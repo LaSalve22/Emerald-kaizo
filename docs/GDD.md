@@ -72,7 +72,7 @@ RPG de poche en pixel art 16 bits, façon console portable. On incarne un aspira
 
 ## Économie
 
-- Départ : 0 €, réputation 5. Coloc à 500 €/mois à partir de février, plus les frais de structure (EI 40 €, SAS 180 €, holding 260 €).
+- Départ : 2 000 €, réputation 5. Coloc à 500 €/mois à partir de février, plus les frais de structure (EI 40 €, SAS 180 €, holding 260 €).
 - Faillite si la trésorerie passe sous −8 000 € au 1er du mois (−3 000 € en Kaizo).
 - Indice du marché : +0,2 %/mois ± 0,5 % (Normal), −0,6 %/mois ± 0,8 % (Kaizo).
 - Annonces générées : une chance sur deux chaque mois, dans 4 maisons du port.
@@ -85,6 +85,17 @@ RPG de poche en pixel art 16 bits, façon console portable. On incarne un aspira
 - **Options** : isolation (−2 classes DPE), fenêtres (−1, +30 % en secteur ABF), chauffage (−1), cuisine (+2 %), home staging (+1,5 %, ventes 30 % plus rapides). Chaque classe de DPE gagnée : +2 % de prix. Options figées à l'acte, intégrées au besoin de financement.
 - **Devis** : demande par lot à un artisan du réseau, réponse sous quelques jours (Jojo répond une fois sur deux…). Prix ferme au lancement du chantier ; sans devis, l'artisan facture en régie (0 à 20 % de plus, 6 fois sur 10).
 - **Artisans** : Momo, Jojo, Batiplus, Élec'Pro, Plombix, Pinceau & Fils, Toitures du Littoral (réputation 10).
+
+## V3 : petits biens, conditions suspensives, précommercialisation, mini-jeux
+
+- Carte agrandie (76 × 40 tuiles) avec le quartier des Salins à l'est : phare, halle, petits biens.
+- Petits biens disponibles dès le départ : box de parking, lot de caves (découpe en 3), chambre de bonne ; puis T1, garage (changement de destination, DP), local commercial (transformation en logement, DP).
+- Compromis : le joueur coche ses conditions suspensives (financement, urbanisme purgé, diagnostics, précommercialisation 50 %, délai allongé). Chaque condition baisse la probabilité d'acceptation selon le profil du vendeur ; refus = contre-offre à +2 % ou retrait de conditions.
+- Sans condition d'urbanisme, l'acte peut avoir lieu avant la purge : chantier bloqué tant que l'autorisation n'est pas purgée ; en cas de refus, bascule vers une stratégie sans autorisation.
+- Diagnostics : 10 jours après le compromis, risque de découverte selon l'état (10 à 70 %) ; renégociation (75 % d'accord), retrait sans pénalité ou surcoût intégré aux travaux.
+- Précommercialisation sur plans dès le compromis : un acquéreur réserve avec 9 à 12 % de remise (6 à 9 % après l'acte). La part réservée améliore le financement (marge minimale −3 points, délai de réponse −30 %, bonus d'acceptation banque et crowdfunding).
+- Mini-jeux de chantier (« Mettre la main à la pâte ») : démolition, raccordements, peinture, tranchée. Chaque séance fait passer 3 jours ; un score ≥ 85 % économise 3 % du lot, < 25 % coûte 1,5 % de reprise.
+- Rendu : ville dessinée en haute définition, personnages vectoriels, ombres et nuages, tilt-shift ; dialogues en surcouche avec portraits illustrés ; décors de négociation et de chantier illustrés.
 
 ## Ressenti
 

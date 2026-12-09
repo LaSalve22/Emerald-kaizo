@@ -1,6 +1,6 @@
 # Marchand de Biens : Édition Émeraude
 
-RPG de poche en pixel art façon console portable 16 bits : un aspirant marchand de biens sans un euro, membre de l'incubateur Greenbull, débarque à Sainte-Ondine. Réseau, négociation en duels, compromis, financement, urbanisme, chantier, revente et marge.
+RPG façon console portable moderne (portraits illustrés, dialogues en surcouche, ville en rendu HD) : un aspirant marchand de biens avec 2 000 € en poche, membre de l'incubateur Greenbull, débarque à Sainte-Ondine. Réseau, négociation en duels, compromis avec conditions suspensives au choix, précommercialisation sur plans, financement, urbanisme, chantier avec mini-jeux, revente et marge.
 
 ## Jouer
 
@@ -22,6 +22,8 @@ Ouvrir `index.html` dans un navigateur (aucune installation).
 | `src/interior.js` | Visites : intérieurs des biens, constats à relever, vendeur, plan coté |
 | `src/works.js` | Postes de travaux, options de valorisation (DPE), annuaire des artisans, devis |
 | `src/ui.js` | Dialogues, menus, panneaux |
+| `src/minigames.js` | Mini-jeux de chantier (démolition, raccordements, peinture, tranchée), 3 jours chacun |
+| `assets/p`, `assets/bg` | Portraits et décors illustrés (générés avec Higgsfield) |
 | `src/battle.js` | Duels de négociation et quiz du rival |
 | `src/game.js` | Temps, échéancier, compromis, acte, chantier, ventes |
 | `src/places.js` | Lieux, PNJ, menus, écran titre |
@@ -35,4 +37,5 @@ node tests/smoke.js          # navigateur : titre, ville, incubateur (Playwright
 node tests/autoplay.js       # partie automatique : 2 opérations complètes (Playwright)
 node tests/save.js           # sauvegarde en ligne simulée, rechargement de la partie (Playwright)
 node tests/visit.js          # visite d'un bien : constats, vendeur, plan, options, devis, sortie (Playwright)
+node tests/v3.js             # petits biens, intérieurs atteignables, conditions suspensives, précommercialisation, mini-jeux (Playwright)
 ```

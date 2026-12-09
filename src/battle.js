@@ -1,17 +1,16 @@
 // Duels : négociation au tour par tour et quiz contre le rival.
 const Battle = {};
 
-function battleScreen(opp, oppPal, oppBar, me, meBar) {
+function battleScreen(opp, oppPal, oppBar, me, meBar, bg = 'salon') {
   const el = document.createElement('div');
   el.className = 'battle';
+  const ok = UI.portraitKey(opp) || (PORTRAITS.includes(oppPal) ? oppPal : 'vendeur');
   el.innerHTML = `
-    <div class="bg"></div>
+    <div class="bg" style="background-image:url(assets/bg/${bg}.webp)"></div>
     <div class="card opp"><div class="nm">${esc(opp)}</div><div class="bar"><span>${esc(oppBar)}</span><i><b></b></i></div></div>
-    <div class="spr opp"></div>
-    <div class="spr me"></div>
+    <div class="spr opp"><img src="${UI.portraitURL(ok)}" alt=""></div>
+    <div class="spr me"><img src="${UI.portraitURL(G.s.look)}" alt=""></div>
     <div class="card me"><div class="nm">${esc(me)}</div><div class="bar"><span>${esc(meBar)}</span><i><b></b></i></div><div class="sub"></div></div>`;
-  el.querySelector('.spr.opp').appendChild(charCanvas(oppPal, 0, 4));
-  el.querySelector('.spr.me').appendChild(charCanvas(G.s.look, 1, 4));
   UI.screen.appendChild(el);
   FX.vib([40, 60, 40], 0.6);
   const bars = el.querySelectorAll('.bar b');
@@ -47,7 +46,7 @@ Battle.nego = async function (propId) {
   const floor = Math.round(ask * p.floor * (kaizo ? 1.03 : 1));
   const resMax = boss ? 130 : 100;
 
-  const scr = battleScreen(p.seller.name, p.seller.pal, 'Résistance', G.s.name, 'Crédibilité');
+  const scr = battleScreen(p.seller.name, p.seller.pal, 'Résistance', G.s.name, 'Crédibilité', p.small ? 'cafe' : 'salon');
   const upd = () => scr.set(res / resMax * 100, cred, `Tour ${turn}/${maxTurns} · prix affiché ${eur(ask)}`);
   upd();
   await UI.say(null, boss ? `Négociation au sommet ! ${p.seller.name} reçoit aussi Gérard Massif, PDG du groupe Bétonix…` : `Négociation avec ${p.seller.name} !`);
@@ -163,7 +162,7 @@ function sellerMove(p, boss, kaizo) {
 
 // Quiz contre le rival Hugo : renvoie true si gagné
 Battle.quiz = async function (n = 5) {
-  const scr = battleScreen('Hugo Lacombe', 'hugo', 'Assurance', G.s.name, 'Confiance');
+  const scr = battleScreen('Hugo Lacombe', 'hugo', 'Assurance', G.s.name, 'Confiance', 'cafe');
   let hp = 100, me = 100;
   const qs = [...QUIZ].sort(() => Math.random() - 0.5).slice(0, n + 2);
   scr.set(hp, me, 'Duel de savoir MDB');

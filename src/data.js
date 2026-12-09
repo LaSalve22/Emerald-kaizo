@@ -37,6 +37,8 @@ const PALS = {
   dame: { skin: '#f1c49a', hair: '#555', shirt: '#c0392b', pants: '#34495e', shoes: '#111', long: true },
   recours: { skin: '#e8c3a0', hair: '#ccc', shirt: '#556b2f', pants: '#3e3e3e', shoes: '#111' },
   vendeur: { skin: '#e9be98', hair: '#6b4a2a', shirt: '#8d6e63', pants: '#37474f', shoes: '#111' },
+  vendeuse: { skin: '#f1c9a5', hair: '#3a2418', shirt: '#7f8c8d', pants: '#2c3e50', shoes: '#111', long: true },
+  fille: { skin: '#f3d2b5', hair: '#a0703a', shirt: '#f1c40f', pants: '#34495e', shoes: '#fff', long: true },
 };
 
 const CONTACTS = {
@@ -178,8 +180,78 @@ const PROPS = {
   },
 };
 
+// Petits biens du quartier des Salins : de quoi démarrer avec peu d'apport
+Object.assign(PROPS, {
+  box: {
+    name: 'Box fermé, parking des Salins', short: 'Box des Salins', building: 'p_box', agency: 'express',
+    type: 'Box fermé de 13 m² en sous-sol', surface: 13, terrain: 0, etat: 'rafraichir', dpe: 'NC', zone: 'UB', abf: false, small: true,
+    ask: 16000, floor: 0.82, seller: { name: 'M. Navarro', profile: 'investisseur', pal: 'vendeur' }, expire: 45,
+    visite: 'Box en sous-sol, porte basculante manuelle qui grince, pas de prise électrique. Le quartier manque cruellement de stationnement.',
+    strats: [
+      { id: 'revente', label: "Revente en l'état", days: 0, units: [{ label: 'Box', fixe: 16500 }], tva: 'exo' },
+      { id: 'porte', label: 'Porte motorisée + électricité, revente', travauxFixe: 2200, days: 12, lots: ['so'], units: [{ label: 'Box motorisé', fixe: 21500 }], tva: 'exo' },
+    ],
+  },
+  caves: {
+    name: 'Lot de 3 caves, Le Vieux Moulin', short: 'Caves du Moulin', building: 'p_caves', agency: 'port',
+    type: '3 caves voûtées, 24 m² au total', surface: 24, terrain: 0, etat: 'rafraichir', dpe: 'NC', zone: 'UA', abf: false, small: true,
+    ask: 10500, floor: 0.8, seller: { name: 'Famille Brun', profile: 'succession', pal: 'vieux' }, expire: 60,
+    visite: 'Trois caves voûtées en pierre, sèches, desservies par un couloir commun. Les voisins de la résidence en cherchent toujours une.',
+    strats: [
+      { id: 'revente', label: "Revente en bloc, en l'état", days: 0, units: [{ label: 'Lot de 3 caves', fixe: 11000 }], tva: 'exo' },
+      { id: 'decoupe', label: 'Vente à la découpe (3 lots)', travauxFixe: 900, days: 10, lots: ['fin'],
+        extras: [{ label: 'Modificatif du règlement de copropriété (géomètre)', amount: 1400, when: 'apres' }],
+        units: [{ label: 'Cave n°1', fixe: 5500 }, { label: 'Cave n°2', fixe: 5500 }, { label: 'Cave n°3', fixe: 5500 }], tva: 'exo' },
+    ],
+  },
+  chambre: {
+    name: 'Chambre de bonne, résidence Le Phare', short: 'Chambre du Phare', building: 'p_phare', agency: 'port',
+    type: 'Chambre de bonne de 11 m² au 5e', surface: 11, terrain: 0, etat: 'renover', dpe: 'G', zone: 'UB', abf: false, small: true,
+    ask: 26000, floor: 0.82, seller: { name: 'Mme Leroy', profile: 'investisseur', pal: 'vendeuse' }, expire: 50,
+    visite: 'Sous les toits, un lavabo et un WC sur le palier. Plus de 9 m² habitables : on peut en faire une vraie studette, très demandée par les saisonniers.',
+    strats: [
+      { id: 'revente', label: "Revente en l'état", days: 0, units: [{ label: 'Chambre de bonne', surface: 11, m2: 2300 }], tva: 'exo' },
+      { id: 'studette', label: 'Rénovation en studette équipée', travauxM2: 1000, days: 30, lots: ['so', 'fin'], units: [{ label: 'Studette rénovée', surface: 11, m2: 4000 }], tva: 'exo' },
+    ],
+  },
+  garage: {
+    name: 'Garage impasse des Salins', short: 'Garage des Salins', building: 'p_garage', agency: 'express',
+    type: 'Garage de 22 m² avec fenêtre sur cour', surface: 22, terrain: 0, etat: 'gros', dpe: 'NC', zone: 'UB', abf: false, small: true,
+    ask: 34000, floor: 0.82, seller: { name: 'M. Castel', profile: 'retraite', pal: 'vieux' }, expire: 55,
+    visite: "Un garage sec, avec une fenêtre et l'eau à proximité. Le PLU permettrait peut-être d'en faire un logement (changement de destination).",
+    strats: [
+      { id: 'revente', label: "Revente en l'état", days: 0, units: [{ label: 'Garage', fixe: 36000 }], tva: 'exo' },
+      { id: 'studio', label: 'Transformation en studio (changement de destination)', needsPLU: true, urba: 'DP', travauxM2: 1300, days: 60, lots: ['go', 'so', 'fin'],
+        extras: [{ label: 'Création du compteur et raccordements', amount: 3500, when: 'apres' }],
+        units: [{ label: 'Studio de 22 m²', surface: 22, m2: 3700 }], tva: 'exo' },
+    ],
+  },
+  t1: {
+    name: 'T1 quai des Pêcheurs', short: 'T1 des Pêcheurs', building: 'p_t1', agency: 'express',
+    type: 'T1 de 32 m² au 3e, vue sur le port', surface: 32, terrain: 0, etat: 'rafraichir', dpe: 'E', zone: 'UB', abf: false, small: true,
+    ask: 76000, floor: 0.85, seller: { name: 'Mme Garcia', profile: 'mutation', pal: 'vendeuse' }, expire: 35,
+    visite: "Bel appartement lumineux, vue sur les bateaux. Peintures et sols fatigués, cuisine datée. La vendeuse part travailler à l'étranger.",
+    strats: [
+      { id: 'revente', label: "Revente en l'état", days: 0, units: [{ label: 'T1', surface: 32, m2: 2350 }], tva: 'exo' },
+      { id: 'rafraichir', label: 'Rafraîchissement + revente', travauxM2: 320, days: 20, lots: ['fin'], units: [{ label: 'T1 rafraîchi', surface: 32, m2: 2900 }], tva: 'exo' },
+    ],
+  },
+  local: {
+    name: 'Local commercial rue Neuve', short: 'Local rue Neuve', building: 'p_local', agency: 'port',
+    type: 'Ancienne mercerie de 45 m² en rez-de-chaussée', surface: 45, terrain: 0, etat: 'renover', dpe: 'F', zone: 'UB', abf: false, small: true,
+    ask: 52000, floor: 0.84, seller: { name: 'M. Faure', profile: 'divorce', pal: 'vendeur' }, expire: 60,
+    visite: 'Boutique vide depuis trois ans, vitrine sur rue, arrière-boutique avec un point d\'eau. Les commerces ferment, mais les logements manquent.',
+    strats: [
+      { id: 'revente', label: "Revente en l'état (local)", days: 0, units: [{ label: 'Local commercial', fixe: 53000 }], tva: 'exo' },
+      { id: 'logement', label: 'Transformation en T2 (changement de destination)', needsPLU: true, urba: 'DP', travauxM2: 1050, days: 80, lots: ['go', 'so', 'fin'],
+        extras: [{ label: 'Création du compteur et raccordements', amount: 3000, when: 'apres' }],
+        units: [{ label: 'T2 de 45 m²', surface: 45, m2: 2650 }], tva: 'exo' },
+    ],
+  },
+});
+
 // Bâtiments vides pour les annonces générées (jeu libre)
-const SLOTS = ['s_a', 's_b', 's_c', 's_d'];
+const SLOTS = ['s_a', 's_b', 's_c', 's_d', 's_e', 's_f', 's_g'];
 
 const PLU = {
   UA: "Zone UA (centre ancien) : construction à l'alignement, hauteur limitée à R+2. Stationnement : 1 place par logement créé au-delà du 2e. Aux abords de l'église, l'Architecte des Bâtiments de France (ABF) donne son avis et l'instruction prend un mois de plus.",
@@ -218,5 +290,7 @@ const TIPS = [
   ["Mme Fourcade", 'dame', "Le marché, mon petit, c'est comme le pain : ce qui se vend vite, c'est ce qui est au bon prix."],
   ['Théo', 'ado', "Mon père dit que les vrais bons plans ne passent jamais par les agences. Ça se passe à la boulangerie !"],
   ['M. Aubert', 'vieux', "Ici, au centre, tout ce qui touche à la façade passe par l'ABF, à cause de l'église. Ça rallonge les délais !"],
+  ['Inès', 'fille', "Je suis saisonnière au port. Je cherche un petit studio à acheter, mais il n'y a rien ! Les petites surfaces partent en une semaine."],
+  ['M. Navarro', 'vendeur', "Aux Salins, tout le monde cherche une place de parking. Un box, ça se revend toujours."],
   ['Mme Fourcade', 'dame', "On dit que M. Recours, rue des Lilas, attaque tous les permis du quartier. Méfie-toi des voisins !"],
 ];

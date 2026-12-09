@@ -20,6 +20,11 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
     UI.say = async (who, t) => { said.push((who ? who + ' : ' : '') + t); };
     UI.panel = async () => {};
     UI.flash = async () => {};
+    MG.play = async () => 0.9;
+    G.gameOver = async () => { said.push('!! faillite le ' + dateStr(G.s.day) + ' : ' + G.s.cash); };
+    let CSQ = null;
+    csPanel = async (id, strat) => ({ pret: !G.s.props[id].noLoan, urba: !!strat.urba, diag: false, precom: false, long: false, ...(CSQ || {}) });
+    const csAcc = G.csAcceptance; G.csAcceptance = () => 1;
     UI.choose = async (prompt, opts, o = {}) => {
       const L = opts.map(x => typeof x === 'string' ? { label: x } : x);
       if (Q.length) {
@@ -51,13 +56,15 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
     const st = G.s.props.studio;
     const nego = { status: st.status, deal: st.deal, ask: st.ask };
     if (st.status !== 'accord') { st.status = 'accord'; st.deal = 60000; }
-    await go(PLACES.notaire, ['Signer un compromis', 'Studio', 'Rafraîchissement', 'Signer le compromis']);
+    await go(PLACES.notaire, ['Signer un compromis', 'Studio', 'Rafraîchissement', 'Proposer au vendeur']);
     await go(PLACES.cafe, ['dossier à Claire', 'Studio', 'Co-investissement']);
     for (let i = 0; i < 8 && st.status === 'compromis'; i++) await G.advance(10);
     const afterActe = { status: st.status, cash: G.s.cash };
     await go(() => propDoor('p_studio'), ['Lancer le chantier', 'Momo']);
     for (let i = 0; i < 30 && st.status === 'travaux' && G.chProgress(st.o) < 0.5; i++) await G.advance(1);
-    await go(() => propDoor('p_studio'), ['Précommercialiser', 'Agence du Port', 'Prix de marché']);
+    await go(() => propDoor('p_studio'), ['Mettre la main']);
+    const mini = { prog: Math.round(G.chProgress(st.o) * 100), day: G.s.day };
+    await go(() => propDoor('p_studio'), ['Vendre un lot sur plans', 'Agence du Port', 'Prix de marché']);
     for (let i = 0; i < 40 && st.status !== 'vendu'; i++) await G.advance(7);
     // 2e scénario : SAS, division en 3 lots, banque, urbanisme
     const first = { final: st.status, cash: G.s.cash };
@@ -70,21 +77,21 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
     await go(() => propDoor('p_four'), ['Visiter']);
     await go(endVisit, []);
     f.status = 'accord'; f.deal = 195000;
-    await go(PLACES.notaire, ['Signer un compromis', 'rue du Four', '3 appartements', 'Signer le compromis']);
+    await go(PLACES.notaire, ['Signer un compromis', 'rue du Four', '3 appartements', 'Proposer au vendeur']);
     await go(PLACES.banque, ['Demander un financement', 'rue du Four']);
     await go(PLACES.cafe, ['plans à Léa', 'rue du Four', 'Commander']);
     await G.advance(11);
     await go(PLACES.mairie, ['Déposer', 'rue du Four']);
     for (let i = 0; i < 30 && f.status === 'compromis'; i++) await G.advance(7);
-    const four1 = { status: f.status, urba: f.c.urba, fin: f.c.fin.status, cash: G.s.cash };
+    const four1 = { status: f.status, urba: f.c && f.c.urba, fin: f.c && f.c.fin.status, cash: G.s.cash };
     if (f.status === 'detenu') {
       await go(() => propDoor('p_four'), ['Lancer le chantier', 'Momo', 'Momo', 'Momo']);
       for (let i = 0; i < 60 && f.status === 'travaux' && G.chProgress(f.o) < 0.5; i++) await G.advance(2);
-      for (const lot of ['rez', '1er', 'duplex']) await go(() => propDoor('p_four'), ['Précommercialiser', lot, 'Immo Express', 'Prix de marché']);
+      for (const lot of ['rez', '1er', 'duplex']) await go(() => propDoor('p_four'), ['Vendre un lot sur plans', lot, 'Immo Express', 'Prix de marché']);
       for (let i = 0; i < 60 && f.status !== 'vendu'; i++) await G.advance(7);
     }
     return {
-      first, four1, fourFinal: f.status, fourResult: f.result, structure2: G.s.structure,
+      csTest: ['pret','urba','diag','precom','long'].map(k => Math.round(csAcc('four', { [k]: true }) * 100)), mini, first, four1, fourFinal: f.status, fourResult: f.result, structure2: G.s.structure,
       nego, afterActe, final: st.status, result: st.result, cash: G.s.cash, ops: G.s.opsDone, missions: G.s.missions,
       structure: G.s.structure, day: dateStr(G.s.day), trust: G.s.contacts,
       saidSample: said.filter(x => /!!|Erreur|undefined|NaN/.test(x)).slice(0, 10), tail: said.filter(x => /hantier|lot|vente|Aucun/i.test(x)).slice(-14),

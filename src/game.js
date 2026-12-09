@@ -13,7 +13,7 @@ const STATUS = {
 const STRUCT = { aucun: 'Sans statut', ei: 'EI marchand de biens', sas: 'SAS marchand de biens', holding: 'Holding + SAS' };
 
 G.newState = (name, look, mode) => ({
-  v: 1, name, look, mode, day: 0, cash: 0, rep: 5, structure: 'aucun', opsDone: 0, sasOps: 0, yearProfit: {},
+  v: 2, name, look, mode, day: 0, cash: 2000, rep: 5, structure: 'aucun', opsDone: 0, sasOps: 0, yearProfit: {},
   contacts: {}, missions: { m1: 'active' }, props: {}, timers: [], journal: [], flags: {}, market: 1, rateBase: 0.05,
   pos: { x: 5, y: 9, dir: 0 }, gen: {}, genN: 0, lastQuiz: -99,
 });
@@ -24,8 +24,22 @@ G.initProps = () => {
     const p = PROPS[id];
     s.props[id] = { status: 'hidden', ask: p.ask, visited: false, devis: false, plu: false, cooldown: 0, strat: null };
   }
-  for (const id of ['studio', 'four', 'pins']) G.list(id);
+  for (const id of ['studio', 'four', 'pins', 'box', 'caves', 'chambre']) G.list(id);
+  G.schedule(6, 'listing', { id: 't1' });
+  G.schedule(10, 'listing', { id: 'garage' });
+  G.schedule(14, 'listing', { id: 'local' });
   G.schedule(18, 'listing', { id: 'arcades' });
+};
+
+// sauvegarde d'une version précédente : on ajoute les biens apparus depuis
+G.migrate = () => {
+  const s = G.s;
+  if ((s.v || 1) >= 2) return;
+  s.v = 2;
+  for (const id of Object.keys(PROPS)) if (!s.props[id]) {
+    s.props[id] = { status: 'hidden', ask: PROPS[id].ask, visited: false, devis: false, plu: false, cooldown: 0, strat: null };
+    G.list(id);
+  }
 };
 
 G.list = id => {
@@ -230,22 +244,45 @@ G.requestFin = async (pid, key) => {
     if (b.besoin > G.claireCap()) return G.say(who, `Ton besoin de ${eur(b.besoin)} dépasse ce que je peux mettre aujourd'hui (${eur(G.claireCap())}). Gagne ma confiance sur une première opération.`);
   } else if (!G.isSoc()) return G.say(who, 'Nous ne finançons que des sociétés (SAS) de marchand de biens. Passe voir ton expert-comptable.');
   else if (s.opsDone < 1) return G.say(who, "Il nous faut au moins une opération réalisée pour juger ton sérieux. Reviens avec un track record !");
-  if (b.ratio < opt.min) return G.say(who, `Ta marge prévisionnelle n'est que de ${pct(b.ratio)} du prix de revient. En dessous de ${pct(opt.min)}, on ne suit pas : trop risqué.`);
+  const pre = G.preShare(pid), minR = opt.min - (pre >= 0.3 ? 0.03 : 0);
+  if (pre > 0 && !key.startsWith('claire')) await G.say(who, `Vous avez déjà ${pct(pre)} du chiffre d'affaires réservé sur plans : c'est rassurant pour notre comité.`);
+  if (b.ratio < minR) return G.say(who, `Ta marge prévisionnelle n'est que de ${pct(b.ratio)} du prix de revient. En dessous de ${pct(opt.min)}, on ne suit pas : trop risqué.`);
   c.fin = { ...opt, status: 'pending', who };
-  G.schedule(opt.delay, 'finDecision', { pid });
+  G.schedule(pre >= 0.3 ? Math.ceil(opt.delay * 0.7) : opt.delay, 'finDecision', { pid });
   await G.say(who, `Dossier reçu : ${eur(b.besoin)} de besoin, marge prévisionnelle ${pct(b.ratio)}. Réponse sous ${opt.delay} jours.`);
 };
 
 // ---------- compromis ----------
-G.signCompromis = (pid, sid) => {
+// conditions suspensives du compromis
+const CS = {
+  pret: { label: 'Obtention du financement', w: 0.05, desc: "Si ton financement est refusé, tu te retires sans payer la clause pénale de 10 %." },
+  urba: { label: "Autorisation d'urbanisme purgée de recours", w: 0.12, desc: "Tu n'achètes que lorsque ta déclaration préalable est accordée et purgée. Sans elle, tu achètes avant et tu portes le risque de refus." },
+  diag: { label: 'Diagnostics techniques sans mauvaise surprise', w: 0.12, desc: "Amiante, termites, plomb, gaz : si un diagnostic révèle un problème, tu renégocies ou tu te retires. Plus de surprise en chantier." },
+  precom: { label: 'Précommercialisation de 50 % des lots', w: 0.25, desc: "Tu n'achètes que si la moitié du chiffre d'affaires est déjà réservée. Très protecteur… et rarement accepté par un vendeur pressé." },
+  long: { label: 'Délai allongé (+30 jours)', w: 0.08, desc: 'Plus de temps pour lever les conditions, mais le vendeur attend son argent.' },
+};
+const CS_SENS = { investisseur: 1, succession: 1.15, divorce: 1.5, mutation: 1.45, retraite: 0.75 };
+G.cs = pid => { const c = G.s.props[pid].c; return c.cs || { pret: !c.noLoan, urba: !!c.urba, diag: false, precom: false, long: false }; };
+G.csAcceptance = (pid, cs) => {
+  const p = PDEF(pid), sens = CS_SENS[p.seller.profile] || 1;
+  let w = 0;
+  for (const k of Object.keys(CS)) if (cs[k]) w += CS[k].w;
+  const agentId = p.agency === 'port' ? 'sandrine' : p.agency === 'express' ? 'kevin' : null;
+  const bonus = (agentId ? Math.max(0, G.trust(agentId) - 1) * 0.04 : 0) + (G.s.props[pid].rapport ? 0.05 : 0);
+  return Math.max(0.05, Math.min(1, 1 - w * sens + bonus));
+};
+
+G.signCompromis = (pid, sid, cs) => {
   const s = G.s, ps = s.props[pid], strat = STRAT(pid, sid);
+  cs = cs || { pret: !ps.noLoan, urba: !!strat.urba, diag: false, precom: false, long: false };
   ps.status = 'compromis';
   ps.c = {
-    day: s.day, deadline: s.day + (strat.urba ? 150 : 90), strat: sid, P: ps.deal, noLoan: !!ps.noLoan,
+    day: s.day, deadline: s.day + (strat.urba ? 150 : 90) + (cs.long ? 30 : 0), strat: sid, P: ps.deal, noLoan: !cs.pret, cs, pre: {},
     fin: { status: 'none' }, urba: strat.urba ? { status: 'none' } : null,
     prereq: (strat.extras || []).filter(e => e.when === 'avant').map(e => ({ ...e, done: false, ordered: false })),
     acte: false,
   };
+  if (cs.diag) G.schedule(10, 'diag', { pid });
   if (G.s.missions.m5 !== 'done') G.mission('m5', 'active');
 };
 G.finReady = pid => {
@@ -259,7 +296,11 @@ G.urbaReady = pid => { const c = G.s.props[pid].c; return !c.urba || c.urba.stat
 G.checkCompromis = async pid => {
   const s = G.s, ps = s.props[pid], c = ps.c, p = PDEF(pid);
   if (c.acte) return 0;
-  if (G.finReady(pid) && G.urbaReady(pid)) {
+  const cs = G.cs(pid);
+  const urbaOk = !cs.urba || G.urbaReady(pid);
+  const preOk = !cs.precom || G.preShare(pid) >= 0.5;
+  const diagOk = !cs.diag || c.diagDone;
+  if (G.finReady(pid) && urbaOk && preOk && diagOk) {
     const lent = G.trust('tardieu') >= 2 ? 0 : 7;
     const when = Math.max(10 + lent, c.day + 30 - s.day);
     c.acte = true;
@@ -269,12 +310,13 @@ G.checkCompromis = async pid => {
   }
   if (s.day >= c.deadline) {
     const finOk = G.finReady(pid);
-    if (finOk && !G.urbaReady(pid) && Math.random() < 0.7) {
+    if (finOk && cs.urba && !G.urbaReady(pid) && Math.random() < 0.7) {
       c.deadline += 60;
       await G.notify(`Le délai du compromis « ${p.short} » est dépassé, mais le vendeur accepte de proroger de 60 jours en attendant l'autorisation d'urbanisme.`, 'Étude Tardieu');
       return 1;
     }
-    await G.caduc(pid, !finOk && c.noLoan);
+    if (finOk && cs.precom && !preOk) await G.notify(`Moins de 50 % des lots de « ${p.short} » sont réservés : la condition suspensive de précommercialisation n'est pas remplie.`, 'Étude Tardieu');
+    await G.caduc(pid, !finOk && !cs.pret);
     return 1;
   }
   return 0;
@@ -283,6 +325,8 @@ G.checkCompromis = async pid => {
 G.caduc = async (pid, penalty) => {
   const ps = G.s.props[pid], p = PDEF(pid);
   ps.status = 'perdu';
+  const resa = Object.values((ps.c && ps.c.pre) || {}).filter(r => r.status === 'reserved').length;
+  if (resa) { G.repUp(-3 * resa); G.log(`${resa} réservation(s) sur plans annulée(s) : les acquéreurs sont déçus.`); }
   if (penalty) {
     const pen = Math.round(ps.c.P * 0.1);
     G.s.cash -= pen; G.repUp(-15);
@@ -295,7 +339,14 @@ G.caduc = async (pid, penalty) => {
 
 // ---------- acte d'achat ----------
 G.handlers = {
-  listing: async ({ id }) => { G.list(id); await G.notify(`Kévin (Immo Express) : nouvelle annonce ! « ${PDEF(id).name} », ${eur(PDEF(id).ask)}. Le vendeur est pressé… et Hugo rôde.`, 'SMS'); },
+  listing: async ({ id }) => {
+    if (G.s.props[id].status !== 'hidden') return;
+    G.list(id);
+    const ag = PDEF(id).agency === 'port' ? 'Sandrine (Agence du Port)' : 'Kévin (Immo Express)';
+    await G.notify(`${ag} : nouvelle annonce ! « ${PDEF(id).name} », ${eur(PDEF(id).ask)}. ${PDEF(id).small ? 'Petite surface, petit ticket : ça part vite.' : 'Le vendeur est pressé… et Hugo rôde.'}`, 'SMS');
+  },
+  diag: async ({ pid }) => G.diagResult(pid),
+  preBuyer: async ({ pid, ui }) => G.preBuyer(pid, ui),
   commission: async ({ amount, why, mission }) => {
     G.earn(amount, why); G.repUp(5);
     if (mission) G.mission(mission, 'done');
@@ -312,8 +363,9 @@ G.handlers = {
     if (!ps.c || ps.status !== 'compromis' || ps.c.fin.status !== 'pending') return;
     const f = ps.c.fin;
     let ok = true;
-    if (['banque', 'nadia'].includes(f.type)) ok = Math.random() < Math.min(0.95, 0.55 + 0.08 * G.trust('bertrand') + G.s.rep / 250 - (G.s.mode === 'kaizo' ? 0.2 : 0));
-    if (f.type === 'crowd') ok = Math.random() < (G.s.mode === 'kaizo' ? 0.7 : 0.88);
+    const pre = G.preShare(pid);
+    if (['banque', 'nadia'].includes(f.type)) ok = Math.random() < Math.min(0.97, 0.55 + 0.08 * G.trust('bertrand') + G.s.rep / 250 + 0.3 * pre - (G.s.mode === 'kaizo' ? 0.2 : 0));
+    if (f.type === 'crowd') ok = Math.random() < Math.min(0.98, (G.s.mode === 'kaizo' ? 0.7 : 0.88) + 0.15 * pre);
     f.status = ok ? 'ok' : 'refused';
     await G.notify(ok ? `Financement accordé pour « ${PDEF(pid).short} » : ${f.label}.` : `Financement refusé pour « ${PDEF(pid).short} ». Tente une autre source avant la date limite du ${dateShort(ps.c.deadline)} !`, f.who);
   },
@@ -326,10 +378,10 @@ G.handlers = {
   },
   urbaDecision: async ({ pid }) => {
     const ps = G.s.props[pid];
-    if (!ps.c || ps.status !== 'compromis') return;
+    if (!ps.c || !ps.c.urba || !['compromis', 'detenu'].includes(ps.status)) return;
     const u = ps.c.urba, p = PDEF(pid);
     const ok = Math.random() < (G.s.mode === 'kaizo' ? 0.72 : 0.86);
-    if (!ok) { u.status = 'refus'; return G.notify(`Refus de la déclaration préalable pour « ${p.short} »${p.abf ? " : l'ABF n'aime pas les fenêtres prévues" : ''}. Tu peux déposer un dossier modifié.`, 'Mairie'); }
+    if (!ok) { u.status = 'refus'; if (ps.status !== 'compromis') G.log(`Refus d'urbanisme après l'achat de ${p.short} : redépose un dossier ou change de stratégie.`); return G.notify(`Refus de la déclaration préalable pour « ${p.short} »${p.abf ? " : l'ABF n'aime pas les fenêtres prévues" : ''}. Tu peux déposer un dossier modifié.`, 'Mairie'); }
     u.status = 'recours'; u.until = G.s.day + 60;
     if (p.abf) { u.prescr = 0.04; }
     G.schedule(60, 'recoursEnd', { pid });
@@ -338,7 +390,7 @@ G.handlers = {
   },
   recours: async ({ pid }) => {
     const ps = G.s.props[pid];
-    if (!ps.c || ps.c.urba.status !== 'recours') return;
+    if (!ps.c || !ps.c.urba || ps.c.urba.status !== 'recours') return;
     const i = await UI.choose("M. Recours, le voisin, conteste ton autorisation (recours gracieux). « Ça va me faire de l'ombre ! » Que fais-tu ?",
       ['Trouver un accord : financer une haie et un mur mitoyen (3 000 €)', 'Laisser aller au tribunal administratif (≈ 5 mois)'], { cancel: false, who: 'M. Recours' });
     if (i === 0) { G.pay(3000, 'Accord amiable avec le voisin'); G.log('Le voisin retire son recours.'); await G.say('M. Recours', 'Bon… avec une belle haie de lauriers, je retire mon recours.'); }
@@ -346,13 +398,13 @@ G.handlers = {
   },
   recoursEnd: async ({ pid }) => {
     const ps = G.s.props[pid];
-    if (!ps.c || ps.c.urba.status !== 'recours') return;
+    if (!ps.c || !ps.c.urba || ps.c.urba.status !== 'recours') return;
     ps.c.urba.status = 'purge';
     await G.notify(`Aucun recours valable sur « ${PDEF(pid).short} » : ton autorisation est purgée de tout recours.`, 'Mairie');
   },
   tribunal: async ({ pid }) => {
     const ps = G.s.props[pid];
-    if (!ps.c || ps.c.urba.status !== 'contentieux') return;
+    if (!ps.c || !ps.c.urba || ps.c.urba.status !== 'contentieux') return;
     const win = Math.random() < 0.7;
     ps.c.urba.status = win ? 'purge' : 'refus';
     await G.notify(win ? 'Le tribunal rejette le recours de M. Recours. Autorisation purgée !' : 'Le tribunal annule ton autorisation. Il faut redéposer un dossier…', 'Tribunal administratif');
@@ -375,7 +427,7 @@ G.acte = async pid => {
   await UI.flash();
   s.cash -= apport;
   const opt = G.optFor(pid);
-  const travaux = Math.round(F.travaux(p, strat) * (1 + ((c.urba && c.urba.prescr) || 0))) + opt.cost;
+  const travaux = Math.round(F.travaux(p, strat) * (1 + ((c.urba && c.urba.prescr) || 0))) + opt.cost + (c.diagExtra || 0);
   const extrasApres = F.extras(strat, 'apres');
   ps.o = {
     acteDay: s.day, P: c.P, fin, financed: b.financed, finFee, notaire: b.notaire, divers: b.divers,
@@ -390,15 +442,26 @@ G.acte = async pid => {
   if (fin.type === 'nadia') ps.o.used.push('nadia');
   if (p.agency) ps.o.used.push(p.agency === 'port' ? 'sandrine' : 'kevin');
   ps.status = 'detenu';
+  // réservations sur plans : elles deviennent des ventes signées, l'acte suivra la fin des travaux
+  for (const [ui, r] of Object.entries(c.pre || {})) {
+    const u = ps.o.units[ui];
+    if (!u) continue;
+    if (r.status === 'reserved') {
+      Object.assign(u, { status: 'compromis', sold: r.price, agent: r.agent, since: s.day });
+      G.schedule(Math.max(75, (strat.days || 0) + 20), 'acteVente', { pid, ui: +ui });
+    }
+  }
   G.log(`Acte signé : ${p.name} pour ${eur(c.P)}. Apport versé : ${eur(apport)}.`);
   await G.say('Maître Tardieu', `Et voilà, vous êtes propriétaire de « ${p.name} » ! Prix ${eur(c.P)}, frais d'acte ${eur(b.notaire)}${G.isPro() ? ' (taux réduit marchand de biens)' : ' (plein tarif : tu n\'as pas de statut pro !)'}. Financement : ${fin.label}. Apport versé : ${eur(apport)}.`);
-  if (strat.lots && strat.lots.length) await G.say(null, `Prochaine étape : lancer le chantier sur place (budget prévu ${eur(travaux)}). Tu pourras précommercialiser à mi-parcours.`);
+  if (c.urba && c.urba.status !== 'purge') await G.say(null, `Attention : tu as acheté sans attendre ton autorisation d'urbanisme (${c.urba.status === 'none' ? 'dossier à déposer en mairie' : 'en cours'}). Pas de chantier tant qu'elle n'est pas purgée. En cas de refus, il faudra changer de stratégie.`);
+  if (strat.lots && strat.lots.length) await G.say(null, `Prochaine étape : lancer le chantier sur place (budget prévu ${eur(travaux)}). Tu peux précommercialiser tes lots dès maintenant, sur plans.`);
   else await G.say(null, 'Prochaine étape : mettre le bien en vente (sur place ou via une agence).');
 };
 
 // ---------- chantier ----------
 G.startChantier = async pid => {
   const s = G.s, ps = s.props[pid], o = ps.o, strat = STRAT(pid, ps.c.strat);
+  if (ps.c.urba && ps.c.urba.status !== 'purge') return G.say(null, `Impossible de démarrer : ton autorisation d'urbanisme n'est pas purgée (${ps.c.urba.status === 'refus' ? 'refusée' : 'en cours'}). Un chantier sans autorisation, c'est l'arrêt de travaux assuré.`);
   const lots = strat.lots;
   const shareSum = lots.reduce((a, l) => a + LOTS[l].share, 0);
   const plan = [];
@@ -493,8 +556,7 @@ const PRICE_LV = [{ k: -0.05, label: 'Prix attractif (−5 %)', f: 1.8 }, { k: 0
 
 G.listUnit = async (pid, forceAgent) => {
   const ps = G.s.props[pid], o = ps.o;
-  const canSell = o.worksDone || (ps.status === 'travaux' && G.chProgress(o) >= 0.5);
-  if (!canSell) return G.say(null, 'Trop tôt : la précommercialisation est possible à partir de 50 % d\'avancement du chantier.');
+  if (!['detenu', 'travaux', 'vente'].includes(ps.status)) return G.say(null, 'Avant l\'acte, passe par « Précommercialiser sur plans » depuis le bien.');
   const free = o.units.map((u, i) => i).filter(i => o.units[i].status === 'none' || o.units[i].status === 'listed');
   if (!free.length) return G.say(null, 'Tous les lots sont déjà sous compromis ou vendus.');
   let ui = free[0];
@@ -527,7 +589,8 @@ G.salesDay = async pid => {
     const p = AGENTS[u.agent].speed * PRICE_LV[u.lv].f * (s.mode === 'kaizo' ? 0.7 : 1) * (o.worksDone ? 1 : 0.6) * ((o.opt && o.opt.speed) || 1);
     if (Math.random() > p) continue;
     ev++;
-    const offer = Math.round(u.price * (0.94 + Math.random() * 0.06) / 500) * 500;
+    const early = o.worksDone ? 0 : 0.02 + 0.05 * (1 - (o.ch ? G.chProgress(o) : 0)); // sur plans, l'acquéreur négocie plus
+    const offer = Math.round(u.price * (0.94 + Math.random() * 0.06 - early) / 500) * 500;
     const i = await UI.choose(`Un acquéreur propose ${eur(offer)} pour « ${u.label} » (affiché ${eur(u.price)}).`,
       [`Accepter ${eur(offer)}`, `Contre-proposer ${eur(Math.round(u.price * 0.98 / 500) * 500)}`, 'Refuser'], { cancel: false, who: AGENTS[u.agent].label });
     let final = null;
@@ -550,7 +613,7 @@ G.acteVente = async (pid, ui) => {
   const s = G.s, ps = s.props[pid], o = ps.o, u = o.units[ui];
   if (!o.worksDone) { G.schedule(15, 'acteVente', { pid, ui }); return; }
   if (Math.random() < (s.mode === 'kaizo' ? 0.16 : 0.07)) {
-    u.status = 'listed'; u.since = s.day;
+    u.status = u.price ? 'listed' : 'none'; u.since = s.day;
     return G.notify(`L'acquéreur de « ${u.label} » n'a pas obtenu son prêt : la vente tombe. Le lot est remis en vente.`, 'Étude Tardieu');
   }
   const fee = Math.round(u.sold * AGENTS[u.agent].rate);
@@ -610,4 +673,148 @@ G.gameOver = async () => {
   if (man && i === 0) { man.savedAt = Date.now(); await Store.set('auto', man, true); }
   else await Store.del('auto');
   location.reload();
+};
+
+// ---------- précommercialisation sur plans (avant l'acte) ----------
+G.preUnits = pid => {
+  const ps = G.s.props[pid];
+  if (ps.o) return ps.o.units;
+  const strat = STRAT(pid, ps.c.strat), opt = G.optFor(pid);
+  return F.units(strat, G.s.market * (1 + opt.value)).map(u => ({ ...u, est: u.v }));
+};
+G.preShare = pid => {
+  const ps = G.s.props[pid];
+  if (!ps || !ps.c) return 0;
+  const units = G.preUnits(pid), tot = units.reduce((a, u) => a + (u.v || u.est || 0), 0);
+  let done = 0;
+  for (const [ui, r] of Object.entries(ps.c.pre || {})) if (r.status === 'reserved') done += r.price;
+  if (ps.o) for (const u of ps.o.units) if ((u.status === 'compromis' || u.status === 'sold') && !(ps.c.pre && ps.c.pre[ps.o.units.indexOf(u)])) done += u.sold;
+  return tot ? Math.min(1, done / tot) : 0;
+};
+const PRE_DELAY = { sandrine: [7, 14], kevin: [9, 18], direct: [18, 35] };
+G.preSell = async pid => {
+  const ps = G.s.props[pid], c = ps.c;
+  c.pre = c.pre || {};
+  const units = G.preUnits(pid);
+  const free = units.map((u, i) => i).filter(i => !c.pre[i] && (!ps.o || ps.o.units[i].status === 'none'));
+  if (!free.length) return G.say(null, 'Tous les lots sont déjà réservés ou en recherche d\'acquéreur.');
+  let ui = free[0];
+  if (free.length > 1) {
+    const i = await UI.choose('Quel lot proposer sur plans ?', free.map(j => ({ label: units[j].label, note: `valeur après travaux ${eur(units[j].v)}` })));
+    if (i < 0) return; ui = free[i];
+  }
+  const ags = ['sandrine', 'kevin', 'direct'].filter(a => a === 'direct' || G.met(a));
+  const k = await UI.choose('Qui cherche l\'acquéreur ?', ags.map(a => ({ label: AGENTS[a].label, note: `${a === 'direct' ? '0 %' : `honoraires ${AGENTS[a].rate * 100} %`} · réponse en ${PRE_DELAY[a][0]} à ${PRE_DELAY[a][1]} jours` })));
+  if (k < 0) return;
+  const agent = ags[k], [d0, d1] = PRE_DELAY[agent];
+  c.pre[ui] = { status: 'search', agent };
+  G.schedule(d0 + ((Math.random() * (d1 - d0)) | 0), 'preBuyer', { pid, ui });
+  await G.say(null, `« ${units[ui].label} » est proposé sur plans. Un acquéreur qui réserve avant même ton achat, c'est un argument massue pour les banques… mais il voudra une remise.`);
+};
+G.preBuyer = async (pid, ui) => {
+  const ps = G.s.props[pid], c = ps.c;
+  if (!c || !c.pre || !c.pre[ui] || c.pre[ui].status !== 'search' || ['perdu', 'vendu'].includes(ps.status)) return;
+  const u = G.preUnits(pid)[ui], v = u.v || u.est, r = c.pre[ui];
+  const before = ps.status === 'compromis';
+  const disc = (before ? 0.09 : 0.06) + Math.random() * 0.03;
+  const offer = Math.round(v * (1 - disc) / 500) * 500;
+  const c1 = Math.round(v * 0.95 / 500) * 500, c2 = Math.round(v * 0.97 / 500) * 500;
+  FX.alert();
+  const i = await UI.choose(`Un acquéreur veut réserver « ${u.label} » sur plans (valeur après travaux ${eur(v)}). Il propose ${eur(offer)}, ${before ? "puisque tu n'as même pas encore acheté" : 'puisque les travaux ne sont pas finis'}.`, [
+    { label: `Accepter ${eur(offer)}`, note: 'réservation immédiate' },
+    { label: `Montrer plans et prestations : ${eur(c1)}`, note: 'il accepte souvent' },
+    { label: `Garantir la date de livraison : ${eur(c2)}`, note: 'une chance sur deux' },
+    { label: 'Refuser et attendre un autre acquéreur' },
+  ], { cancel: false, who: 'Acquéreur' });
+  let price = null;
+  if (i === 0) price = offer;
+  if (i === 1) { if (Math.random() < 0.65) price = c1; }
+  if (i === 2) { if (Math.random() < 0.5) price = c2; }
+  if (i === 3) { G.schedule(10 + ((Math.random() * 15) | 0), 'preBuyer', { pid, ui }); return G.say(null, 'Tu laisses filer. Ton agent continue de chercher.'); }
+  if (!price) {
+    G.schedule(12 + ((Math.random() * 15) | 0), 'preBuyer', { pid, ui });
+    return G.say('Acquéreur', 'Non, c\'est trop pour un bien que je ne peux même pas visiter fini. Tant pis.');
+  }
+  FX.win();
+  if (ps.o) {
+    const unit = ps.o.units[ui];
+    Object.assign(unit, { status: 'compromis', sold: price, agent: r.agent, since: G.s.day });
+    delete c.pre[ui];
+    G.schedule(Math.max(75, Math.round((1 - (ps.o.ch ? G.chProgress(ps.o) : 0)) * 120) + 20), 'acteVente', { pid, ui });
+  } else Object.assign(r, { status: 'reserved', price });
+  G.log(`Réservation sur plans : ${u.label} à ${eur(price)}.`);
+  await G.say('Acquéreur', `Marché conclu à ${eur(price)} ! Je signe le contrat de réservation et je verse mon dépôt de garantie.`);
+  await G.say(null, `Précommercialisation : ${pct(G.preShare(pid))} du chiffre d'affaires réservé. Les financeurs vont adorer.`);
+};
+
+// ---------- condition suspensive de diagnostics ----------
+G.diagResult = async pid => {
+  const ps = G.s.props[pid], c = ps.c, p = PDEF(pid);
+  if (!c || ps.status !== 'compromis') return;
+  c.diagDone = true;
+  if (ps.constats) ps.constats.missed = 0;
+  const prob = { bon: 0.1, rafraichir: 0.3, renover: 0.5, gros: 0.7 }[p.etat] || 0.3;
+  if (Math.random() > prob) return G.notify(`Diagnostics de « ${p.short} » : rien d'anormal. La condition suspensive est levée.`, 'Étude Tardieu');
+  const issue = ['de l\'amiante dans les dalles de sol', 'des termites dans la charpente', 'du plomb dans les anciennes peintures', 'une installation de gaz dangereuse'][(Math.random() * 4) | 0];
+  const cost = Math.max(1000, Math.round(c.P * (0.04 + Math.random() * 0.05) / 500) * 500);
+  FX.alert();
+  const i = await UI.choose(`Diagnostics de « ${p.short} » : ${issue}. Coût estimé : ${eur(cost)}. Grâce à ta condition suspensive, tu as le choix.`, [
+    { label: `Renégocier le prix de ${eur(cost)}`, note: 'le vendeur accepte souvent' },
+    { label: 'Me retirer sans pénalité' },
+    { label: 'Continuer au même prix', note: 'le surcoût ira dans les travaux' },
+  ], { cancel: false, who: 'Maître Tardieu' });
+  if (i === 1) return G.caduc(pid, false);
+  c.diagExtra = cost;
+  if (i === 0) {
+    if (Math.random() < 0.75) { c.P -= cost; ps.deal = c.P; G.repUp(1); return G.say(p.seller.name, `Bon… c'est la loi, je ne peux pas vous le cacher. Va pour ${eur(c.P)}.`); }
+    const j = await UI.choose(`${p.seller.name} refuse de baisser le prix. Que fais-tu ?`, ['Me retirer sans pénalité', 'Continuer au même prix'], { cancel: false });
+    if (j === 0) return G.caduc(pid, false);
+  }
+  await G.say(null, `Le surcoût de ${eur(cost)} sera ajouté à ton budget travaux.`);
+};
+
+// ---------- changement de stratégie après un refus d'urbanisme ----------
+G.switchStrat = async pid => {
+  const ps = G.s.props[pid], c = ps.c, o = ps.o, p = PDEF(pid);
+  const alts = p.strats.filter(x => !x.urba && x.id !== c.strat);
+  const i = await UI.choose('Ton autorisation est refusée. Vers quelle stratégie basculer ?', alts.map(x => ({ label: x.label })));
+  if (i < 0) return;
+  const st = alts[i];
+  c.strat = st.id; c.urba = null; ps.strat = st.id;
+  o.travauxPrevu = F.travaux(p, st) + (o.opt ? o.opt.cost : 0);
+  o.units = F.units(st, 1 + ((o.opt && o.opt.value) || 0)).map(u => ({ ...u, est: u.v, status: 'none' }));
+  o.worksDone = !(st.lots && st.lots.length);
+  G.log(`${p.short} : nouvelle stratégie, ${st.label}.`);
+  await G.say(null, `Nouvelle stratégie pour « ${p.short} » : ${st.label}. Les frais déjà engagés sont perdus, c'est le prix du risque pris sans condition suspensive.`);
+};
+
+// ---------- mini-jeux de chantier ----------
+G.miniGame = async pid => {
+  const s = G.s, ps = s.props[pid], o = ps.o, ch = o.ch;
+  if (ps.status !== 'travaux') return;
+  const lot = ch.lots[ch.i], kind = MG.FOR_LOT[lot.key] || 'paint';
+  await UI.say(CONTACTS[lot.art].name, {
+    demol: "Tu viens nous aider à casser ? Vas-y, mais vise bien les briques fissurées !",
+    elec: "Tu tombes bien, j'ai six raccordements à faire. Attention à la précision !",
+    paint: "Un rouleau pour toi ! Il faut couvrir tout le mur avant que ça sèche.",
+    tranchee: 'On creuse la tranchée pour les réseaux. Ni trop, ni trop peu !',
+  }[kind]);
+  const sc = await MG.play(kind);
+  const lines = [];
+  ch.superUntil = s.day + 13;
+  if (lot.absent > 0 && sc >= 0.4) { lot.absent = 0; lines.push(`${CONTACTS[lot.art].name} revient sur le chantier, motivé par ton coup de main.`); }
+  const gain = sc * 3 / Math.max(1, lot.dur);
+  lot.prog += gain;
+  lines.push(`Ton aide fait avancer le lot de ${Math.round(gain * 100)} %.`);
+  if (sc >= 0.85) {
+    const save = Math.round(lot.cost * 0.03 / 50) * 50;
+    if (lot.started && save > 0) { o.envelope += save; o.travaux -= save; lines.push(`Travail impeccable : ${eur(save)} économisés sur le lot.`); }
+    if (lot.key === 'fin') { ch.bonus += 0.005; lines.push('Les finitions sont soignées : +0,5 % sur le prix de revente.'); }
+  } else if (sc < 0.25 && lot.started) {
+    const extra = Math.round(lot.cost * 0.015 / 50) * 50;
+    G.spend(ps, extra, 'Reprise de ton travail sur le chantier');
+    lines.push(`Il faut reprendre ce que tu as fait : ${eur(extra)} de plus.`);
+  }
+  await UI.say('Chantier', lines.join(' ') + ' Trois jours ont passé.');
+  await G.advance(3);
 };

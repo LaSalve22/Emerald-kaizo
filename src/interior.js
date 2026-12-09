@@ -24,6 +24,33 @@ const LAYOUTS = {
     g: ['#WWWW##WWWW#WWW#', '#s..T#b...#kfo,#', '#s.1.#b.2.#,,,,#', '#....#..m.#,,,,#', '#....##.###,3,,#', '#..t...........#', '#..t...p...d4..#', '#=====.@.=5====#', '######E#########'],
     rooms: [['Salon', 26, 2.5, 2.5], ['Chambre', 14, 7.5, 2], ['Cuisine', 14, 12.5, 2.5], ['Séjour, entrée', 36, 7, 5.5], ['Terrasse', 0, 12, 7.2]],
   },
+  box: {
+    g: ['#######', '#xx_dB#', '#_1___#', '#___@2#', '#_3___#', '###E###'],
+    rooms: [['Box fermé', 13, 3.5, 2.7]],
+    note: 'Box en sous-sol, accès par la rampe du parking.',
+  },
+  caves: {
+    g: ['#########', '#x_#_x#x#', '#_1#_2#_#', '#_______#', '#3_____@#', '####E####'],
+    rooms: [['Cave 1', 8, 1.5, 1.7], ['Cave 2', 8, 4.5, 1.7], ['Cave 3', 8, 7.5, 1.7], ['Couloir commun', 0, 4.5, 3.7]],
+  },
+  chambre: {
+    g: ['#WW#W##', '#b:::k#', '#b:1:o#', '#,2:::#', '#lw:@3#', '###E###'],
+    rooms: [['Chambre', 11, 3.5, 2.7]],
+    note: 'Sous les toits : la surface habitable (plus de 1,80 m de hauteur) dépasse 9 m², le minimum légal pour un logement.',
+  },
+  garage: {
+    g: ['#W######', '#xx____#', '#_1__x_#', '#____2_#', '#3_@__d#', '####E###'],
+    rooms: [['Garage', 22, 4, 2.7]],
+  },
+  t1: {
+    g: ['#WW###WWW#', '#kfo#b..B#', '#,1,#b.2.#', '#,,,.....#', '#~3#.ss.T#', '#lhw.@.4.#', '####E#####'],
+    rooms: [['Cuisine', 7, 2, 2.6], ['Chambre', 11, 6.5, 2.6], ['Séjour', 10, 6.5, 4.3], ["Salle d'eau", 4, 1.8, 5.6]],
+  },
+  local: {
+    g: ['#WWW###WWW#', '#,,,,,,,,x#', '#,1,,,,,2x#', '#kkkk,,,,,#', '#,,,,,,,3,#', '#d4,,,@,,p#', '#####E#####'],
+    rooms: [['Boutique', 34, 5.5, 1.6], ['Arrière-boutique', 11, 3, 4.6]],
+    note: 'Vitrine sur rue. Pour en faire un logement : changement de destination (déclaration préalable).',
+  },
 };
 
 // Constats : d = défaut à chiffrer, a = atout. poste = lot de travaux concerné, cout = ordre de grandeur.
@@ -60,6 +87,38 @@ const POIS = {
     3: { t: 'Cuisine fonctionnelle', d: 'Cuisine simple mais propre. Un acquéreur la changera peut-être, toi non.', k: 'a' },
     4: { t: 'Chaudière fioul de 1995', d: 'Chaudière au fioul en fin de vie : c\'est elle qui plombe le DPE. Une pompe à chaleur ferait gagner une classe.', poste: 'so', cout: 12000, k: 'd' },
     5: { t: 'Le fond du jardin', d: '1 500 m² de terrain dont 600 m² le long du chemin, avec accès direct à la voie, au tout-à-l\'égout et à l\'électricité. Un terrain à bâtir dort ici.', k: 'a' },
+  },
+  box: {
+    1: { t: 'Porte basculante manuelle', d: 'Ressorts fatigués, serrure faible. Une porte motorisée avec télécommande, c\'est ce que cherchent les acheteurs.', poste: 'so', cout: 1500, k: 'd' },
+    2: { t: 'Pas d\'électricité', d: 'Aucune prise ni éclairage. Un petit raccordement au compteur des communs suffit.', poste: 'so', cout: 700, k: 'd' },
+    3: { t: 'Box sec et large', d: 'Pas d\'humidité, 2,60 m de large : on y rentre une berline. Rare aux Salins.', k: 'a' },
+  },
+  caves: {
+    1: { t: 'Voûtes en pierre saines', d: 'Les voûtes sont sèches, aucune fissure. Les acheteurs adorent le cachet.', k: 'a' },
+    2: { t: 'Portes à changer', d: 'Portes en planches, sans serrure. Trois portes pleines avec cadenas et numéros.', poste: 'fin', cout: 900, k: 'd' },
+    3: { t: 'Un seul lot au cadastre', d: 'Les trois caves forment un seul lot de copropriété. Pour les vendre séparément, il faut un modificatif du règlement de copropriété (géomètre + notaire).', k: 'a' },
+  },
+  chambre: {
+    1: { t: 'Plus de 9 m² habitables', d: 'Mesure faite : 9,6 m² sous 1,80 m. C\'est un logement décent au sens de la loi : on peut le vendre comme studette.', k: 'a' },
+    2: { t: 'Pas de douche', d: 'Juste un lavabo. Il faudra une douche, un WC broyeur et un chauffe-eau compact.', poste: 'so', cout: 4500, k: 'd' },
+    3: { t: 'Velux et isolation', d: 'Velux qui fuit, aucune isolation sous la toiture : c\'est le DPE G. Isolation des rampants indispensable.', poste: 'fin', cout: 3500, k: 'd' },
+  },
+  garage: {
+    1: { t: 'Sol en terre battue', d: 'Il faudra couler une dalle isolée avant tout : c\'est la base du futur logement.', poste: 'go', cout: 6000, k: 'd' },
+    2: { t: 'Arrivée d\'eau à 3 m', d: 'Le réseau d\'eau passe juste derrière le mur : raccordement facile.', k: 'a' },
+    3: { t: 'Porte de garage à remplacer', d: 'Pour un logement, la porte devient une baie vitrée : il faut l\'accord de la mairie (façade modifiée).', poste: 'go', cout: 4500, k: 'd' },
+  },
+  t1: {
+    1: { t: 'Cuisine datée', d: 'Façades en chêne verni des années 90. Un coup de peinture et des poignées suffisent.', poste: 'fin', cout: 1800, k: 'd' },
+    2: { t: 'Vue sur le port', d: 'Les bateaux depuis le lit. Argument de vente numéro un : fais de belles photos.', k: 'a' },
+    3: { t: 'Joints noircis', d: 'Salle d\'eau saine mais joints à refaire et aération faible.', poste: 'fin', cout: 600, k: 'd' },
+    4: { t: 'Sols usés', d: 'Moquette tachée dans le séjour. Un parquet stratifié change tout.', poste: 'fin', cout: 2400, k: 'd' },
+  },
+  local: {
+    1: { t: 'Vitrine à transformer', d: 'Pour un logement, la vitrine devient une fenêtre avec allège : accord de la mairie nécessaire.', poste: 'go', cout: 6000, k: 'd' },
+    2: { t: 'Hauteur sous plafond 3 m', d: 'Beaux volumes, lumière : un T2 très agréable une fois transformé.', k: 'a' },
+    3: { t: 'Électricité commerciale', d: 'Tableau triphasé de boutique, à refaire entièrement pour un logement.', poste: 'so', cout: 5000, k: 'd' },
+    4: { t: 'Point d\'eau existant', d: 'Arrivée et évacuation déjà là dans l\'arrière-boutique : la salle d\'eau ira ici.', k: 'a' },
   },
 };
 
@@ -189,8 +248,8 @@ function buildInterior(id) {
   const renovated = !!(ps.o && ps.o.worksDone && ps.o.ch);
   const dirt = renovated ? 0 : DIRT[p.etat] || 0;
   const w = g[0].length, h = g.length;
-  const cv = document.createElement('canvas'); cv.width = w * T; cv.height = h * T;
-  const c = cv.getContext('2d');
+  const cv = document.createElement('canvas'); cv.width = w * T * R; cv.height = h * T * R;
+  const c = cv.getContext('2d'); c.scale(R, R);
   const pois = poisFor(id), spots = [];
   let seller = null, exit = null;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

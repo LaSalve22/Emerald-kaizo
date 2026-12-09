@@ -73,7 +73,7 @@ const PLACES = {
     } },
     { label: 'Déposer une déclaration préalable', fn: depotDP },
     { label: 'Où en sont mes dossiers ?', fn: async () => {
-      const ids = Object.keys(G.s.props).filter(id => G.s.props[id].c && G.s.props[id].c.urba && G.s.props[id].status === 'compromis');
+      const ids = Object.keys(G.s.props).filter(id => G.s.props[id].c && G.s.props[id].c.urba && ['compromis', 'detenu'].includes(G.s.props[id].status));
       if (!ids.length) return UI.say('Mme Cerfa', 'Vous n\'avez aucun dossier en cours.');
       for (const id of ids) await UI.say('Mme Cerfa', `${PDEF(id).short} : ${urbaLabel(G.s.props[id].c.urba)}.`);
     } },
@@ -256,17 +256,54 @@ async function compromisScene() {
   const j = await UI.choose(`Le compromis fixe ta stratégie et ses conditions suspensives. Laquelle pour « ${p.short} » ?`, opts);
   if (j < 0) return;
   const s = p.strats[j];
-  const conds = [ps.noLoan ? 'SANS condition de prêt (tu l\'as promis)' : 'obtention du financement', s.urba ? 'obtention d\'une DP purgée de tout recours' : null].filter(Boolean);
-  const k = await UI.choose(`Compromis à ${eur(ps.deal)}. Conditions suspensives : ${conds.join(' + ')}. Délai : ${s.urba ? 150 : 90} jours. Indemnité d'immobilisation négociée à 0 €. On signe ?`, ['Signer le compromis', 'Pas encore'], { who: 'Maître Tardieu' });
-  if (k !== 0) return;
-  G.signCompromis(id, s.id);
-  await G.advance(1);
-  await UI.say('Maître Tardieu', `Signé ! ${G.isPro() ? "Pas de délai de rétractation pour vous : il ne protège que l'acquéreur non professionnel." : 'Vous disposez de 10 jours de rétractation, comme tout acquéreur non professionnel.'} Vous avez jusqu'au ${dateStr(ps.c.deadline)} pour lever les conditions suspensives.`);
-  await UI.say(null, `À faire maintenant : trouver ton financement (Claire au Café, la banque, BriqueFund)${s.urba ? ', puis préparer et déposer ta déclaration préalable en mairie' : ''}.`);
+  let price = ps.deal;
+  for (;;) {
+    const cs = await csPanel(id, s, price);
+    if (!cs) return;
+    const acc = G.csAcceptance(id, cs);
+    const conds = Object.keys(CS).filter(k => cs[k]).map(k => CS[k].label.toLowerCase());
+    const k = await UI.choose(`Compromis à ${eur(price)}. Conditions suspensives : ${conds.length ? conds.join(', ') : 'aucune (tu prends tous les risques)'}. Délai : ${(s.urba ? 150 : 90) + (cs.long ? 30 : 0)} jours. On présente ça au vendeur ?`, ['Proposer au vendeur', 'Revoir les conditions'], { who: 'Maître Tardieu' });
+    if (k < 0) return;
+    if (k !== 0) continue;
+    await G.advance(1);
+    if (Math.random() < acc) {
+      ps.deal = price;
+      G.signCompromis(id, s.id, cs);
+      break;
+    }
+    const counter = Math.round(price * 1.02 / 500) * 500;
+    const r = await UI.choose(`${p.seller.name} trouve tes conditions trop lourdes : « Avec tout ça, je ne suis sûr de rien ! » Il accepterait à ${eur(counter)} (+2 %), ou avec moins de conditions.`, [`Accepter ${eur(counter)} avec ces conditions`, 'Retirer des conditions', 'Laisser tomber pour aujourd\'hui'], { who: p.seller.name });
+    if (r === 0) { ps.deal = counter; G.signCompromis(id, s.id, cs); break; }
+    if (r !== 1) return;
+  }
+  const c = ps.c;
+  await UI.say('Maître Tardieu', `Signé ! ${G.isPro() ? "Pas de délai de rétractation pour vous : il ne protège que l'acquéreur non professionnel." : 'Vous disposez de 10 jours de rétractation, comme tout acquéreur non professionnel.'} Vous avez jusqu'au ${dateStr(c.deadline)} pour lever les conditions suspensives.`);
+  const todo = ['trouver ton financement (Claire au Café, la banque, BriqueFund)'];
+  if (s.urba) todo.push(c.cs.urba ? 'déposer ta déclaration préalable en mairie' : 'déposer ta DP en mairie (sans condition, tu pourras acheter avant… à tes risques)');
+  if (c.cs.precom) todo.push('réserver la moitié du chiffre d\'affaires sur plans (option « Précommercialiser » devant le bien)');
+  if (c.cs.diag) todo.push('attendre les diagnostics (10 jours)');
+  await UI.say(null, `À faire maintenant : ${todo.join(', ')}.`);
+}
+
+function csPanel(id, strat, price) {
+  const ps = G.s.props[id], p = PDEF(id);
+  const cs = { pret: !ps.noLoan, urba: !!strat.urba, diag: false, precom: false, long: false };
+  const avail = k => (k === 'urba' ? !!strat.urba : k === 'pret' ? !ps.noLoan : k === 'precom' ? strat.units.length > 1 || !!(strat.lots && strat.lots.length) : true);
+  const html = `<p>Chaque condition suspensive te protège… mais rend ton offre moins attirante. ${esc(p.seller.name)}${ps.visited ? ` (${esc(PROFILES[p.seller.profile].label.toLowerCase())})` : ''} y sera plus ou moins sensible.</p>
+    <div class="cs">${Object.keys(CS).map(k => `<label class="csl${avail(k) ? '' : ' off'}"><input type="checkbox" data-f data-k="${k}" ${cs[k] ? 'checked' : ''} ${avail(k) ? '' : 'disabled'}><span><b>${esc(CS[k].label)}</b><small>${esc(k === 'pret' && ps.noLoan ? "Tu as promis d'acheter sans condition de prêt pendant la négociation." : CS[k].desc)}</small></span></label>`).join('')}</div>
+    <div class="csacc"><span>Chance que le vendeur accepte</span><div class="bar"><i id="accb"></i></div><b id="acc"></b></div>
+    <button class="go" data-f id="csok">Valider ces conditions</button>`;
+  let result = null;
+  return UI.panel(`Compromis · ${p.short} · ${eur(price)}`, html, (body, close) => {
+    const upd = () => { const a = G.csAcceptance(id, cs); body.querySelector('#acc').textContent = Math.round(a * 100) + ' %'; const b = body.querySelector('#accb'); b.style.width = a * 100 + '%'; b.style.background = a > 0.7 ? '#4caf50' : a > 0.4 ? '#f5a623' : '#e5533d'; };
+    body.querySelectorAll('[data-k]').forEach(c => c.addEventListener('change', () => { cs[c.dataset.k] = c.checked; upd(); }));
+    body.querySelector('#csok').addEventListener('click', () => { result = { ...cs }; close(result); });
+    upd();
+  }).then(() => result);
 }
 
 async function orderPrereq(who, days) {
-  const id = await pickProp('Pour quel compromis ?', (id, ps) => ps.status === 'compromis' && ps.c.prereq.some(r => r.who === who && !r.ordered));
+  const id = await pickProp('Pour quel compromis ?', (id, ps) => ['compromis', 'detenu'].includes(ps.status) && ps.c && ps.c.prereq.some(r => r.who === who && !r.ordered));
   if (!id) return;
   const r = G.s.props[id].c.prereq.find(x => x.who === who && !x.ordered);
   if (G.s.cash < r.amount) return UI.say(CONTACTS[who].name, `C'est ${eur(r.amount)}, payables à la commande. Reviens quand tu auras la trésorerie : c'est à ça que servent les commissions d'apport !`);
@@ -278,7 +315,7 @@ async function orderPrereq(who, days) {
 
 async function depotDP() {
   if (!G.met('cerfa')) await meetScene('cerfa');
-  const id = await pickProp('Pour quel bien ?', (id, ps) => ps.status === 'compromis' && ps.c.urba && ['none', 'refus'].includes(ps.c.urba.status));
+  const id = await pickProp('Pour quel bien ?', (id, ps) => ['compromis', 'detenu'].includes(ps.status) && ps.c && ps.c.urba && ['none', 'refus'].includes(ps.c.urba.status));
   if (!id) return;
   const ps = G.s.props[id], p = PDEF(id);
   const miss = ps.c.prereq.filter(r => !r.done);
@@ -316,14 +353,19 @@ async function propDoor(bid) {
     }
     if (ps.status === 'accord') o.push({ label: 'Rappel', fn: () => UI.say(p.seller.name, `On s'est mis d'accord à ${eur(ps.deal)}. J'attends le compromis chez Maître Tardieu !`) });
     if (ps.status === 'compromis') o.push({ label: 'Où en est-on ?', fn: () => UI.say(null, compromisLabel(id)) });
+    const stc = ps.c && STRAT(id, ps.c.strat);
+    const canPre = stc && ((stc.lots && stc.lots.length) || stc.units.length > 1);
+    if (canPre && (ps.status === 'compromis' || (ps.status === 'detenu' && !ps.o.worksDone && !ps.o.ch))) o.push({ label: 'Précommercialiser sur plans', note: `${pct(G.preShare(id))} réservé`, fn: () => G.preSell(id) });
+    if (ps.status === 'detenu' && ps.c && ps.c.urba && ps.c.urba.status === 'refus' && p.strats.some(x => !x.urba && x.id !== ps.c.strat)) o.push({ label: 'Changer de stratégie (urbanisme refusé)', fn: () => G.switchStrat(id) });
     const sid = (ps.c && ps.c.strat) || ps.strat;
     const st = sid && STRAT(id, sid);
     if (ps.visited && st && st.lots && st.lots.length && !(ps.o && ps.o.ch)) o.push({ label: 'Demander un devis à un artisan', note: st.label, fn: () => G.requestQuote(id, sid) });
     if (ps.status === 'detenu' && !ps.o.worksDone && !ps.o.ch) o.push({ label: 'Lancer le chantier', fn: () => G.startChantier(id) });
     if (ps.status === 'travaux') {
       o.push({ label: 'Suivi de chantier (1 j)', fn: () => suivi(id) });
+      o.push({ label: 'Mettre la main à la pâte', note: 'mini-jeu · 3 jours', fn: () => G.miniGame(id) });
     }
-    if (['detenu', 'travaux', 'vente'].includes(ps.status) && (ps.o.worksDone || ps.status === 'travaux')) o.push({ label: ps.o.worksDone ? 'Mettre en vente un lot' : 'Précommercialiser un lot', fn: () => G.listUnit(id) });
+    if (['detenu', 'travaux', 'vente'].includes(ps.status) && (ps.o.worksDone || ps.status === 'travaux')) o.push({ label: ps.o.worksDone ? 'Mettre en vente un lot' : 'Vendre un lot sur plans (agence)', fn: () => G.listUnit(id) });
     o.push({ label: 'Ouvrir le dossier et le bilan', fn: () => panelProp(id) });
     return o;
   });
@@ -367,12 +409,13 @@ function advice() {
   for (const id of active) {
     const ps = s.props[id];
     if (ps.status === 'accord') return `Tu as un accord sur « ${PDEF(id).short} » : signe vite le compromis chez Maître Tardieu avant qu'il ne change d'avis.`;
+    if (ps.status === 'compromis' && ps.c.cs && ps.c.cs.precom && G.preShare(id) < 0.5) return `Pour « ${PDEF(id).short} », ta condition de précommercialisation exige 50 % du chiffre d'affaires réservé : propose tes lots sur plans devant le bien.`;
     if (ps.status === 'compromis' && ps.c.fin.status !== 'ok' && !G.finReady(id)) return `Pour « ${PDEF(id).short} », trouve ton financement. Au début, c'est Claire au Café du Commerce : prêt ou co-investissement. Elle exige 15 % de marge.`;
     if (ps.status === 'compromis' && ps.c.urba && ps.c.urba.status === 'none') return `Pour « ${PDEF(id).short} », prépare ta DP : ${ps.c.prereq.map(r => r.label).join(', ')}, puis dépose-la en mairie.`;
     if (ps.status === 'detenu' && !ps.o.worksDone && !ps.o.ch) return `Lance le chantier de « ${PDEF(id).short} » sur place. Choisis tes artisans : le moins cher n'est pas toujours le moins coûteux.`;
-    if (ps.status === 'travaux') return `Surveille le chantier de « ${PDEF(id).short} » et précommercialise dès 50 % d'avancement.`;
+    if (ps.status === 'travaux') return `Surveille le chantier de « ${PDEF(id).short} », mets la main à la pâte (mini-jeux) et vends tes lots sur plans.`;
   }
-  if (!active.length && s.opsDone === 0) return "Trouve ta première affaire : annonces de l'Agence du Port et d'Immo Express, ou tuyaux off-market (la boulangère sait tout). Visite, ouvre le bilan, calcule ton prix max, puis négocie.";
+  if (!active.length && s.opsDone === 0) return "Trouve ta première affaire : avec 2 000 €, commence petit (box, caves, chambre de bonne, aux Salins à l'est). Visite, ouvre le bilan, calcule ton prix max, négocie, puis choisis tes conditions suspensives chez le notaire.";
   if (!G.isSoc()) return 'Crée ta SAS chez Juliette : avec une première opération réalisée, les banques et le crowdfunding te suivront avec 10 % d\'apport.';
   if (s.flags.cityDone) return `Tu as fait tes preuves. ${CAPITAL} t'attend… dans la prochaine version ! En attendant, enchaîne les opérations.`;
   return 'Enchaîne les opérations. Consulte le PLU des biens : la division (en lots ou parcellaire) crée beaucoup plus de valeur que la simple revente.';
@@ -499,8 +542,8 @@ async function panelReseau() {
   const art = t => t >= 2 ? '−5 % sur les devis' : 'Niveau 2 : −5 % sur les devis';
   await UI.panel('Mon réseau', `<p class="muted">${ids.length} contacts · la confiance monte à chaque opération réussie ensemble.</p><div class="cards">${ids.map(id => {
     const c = CONTACTS[id], t = G.trust(id);
-    const cv = charCanvas(c.pal, 0, 3).toDataURL();
-    return `<div class="card2 ct"><img src="${cv}" alt="" width="48" height="48"><div><h3>${esc(c.name)}</h3><p>${esc(c.role)}</p><p class="stars">${'★'.repeat(t)}${'☆'.repeat(5 - t)}</p><p class="muted">${esc((perks[id] || (c.art ? art : () => ''))(t))}</p></div></div>`;
+    const cv = UI.portraitURL(UI.portraitKey(c.name));
+    return `<div class="card2 ct"><img class="pti" src="${cv}" alt="" width="64" height="64"><div><h3>${esc(c.name)}</h3><p>${esc(c.role)}</p><p class="stars">${'★'.repeat(t)}${'☆'.repeat(5 - t)}</p><p class="muted">${esc((perks[id] || (c.art ? art : () => ''))(t))}</p></div></div>`;
   }).join('')}</div>`);
 }
 
@@ -585,13 +628,38 @@ async function startMenu() {
     return;
   }
   const opts = [
-    ['Objectifs', panelObjectifs], ['Mes biens et bilans', panelOps], ['Réseau', panelReseau], ['Finances', panelFinances],
+    ['Objectifs', panelObjectifs], ['Plan de la ville', panelCarte], ['Mes biens et bilans', panelOps], ['Réseau', panelReseau], ['Finances', panelFinances],
     ['Annuaire artisans', panelAnnuaire], ['Attendre…', waitMenu], ['Journal', panelJournal], ['Lexique MDB', panelLexique],
     ['Options', panelOptions], ['Sauvegarder', saveNow],
     ['Nouvelle partie', async () => { const i = await UI.choose('Effacer la partie en cours et recommencer ?', ['Non', 'Oui, recommencer']); if (i === 1) { G.s.over = true; await Store.del('auto'); location.reload(); } }],
   ];
   const i = await UI.choose(null, opts.map(o => o[0]));
   if (i >= 0) await opts[i][1]();
+}
+
+async function panelCarte() {
+  if (!Town.base) Town.build('hiver');
+  const W = 760, k = W / (MW * T), H = Math.round(MH * T * k);
+  const cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H * 2;
+  const c = cv.getContext('2d'); c.scale(2, 2); c.imageSmoothingQuality = 'high';
+  c.drawImage(Town.base, 0, 0, W, H);
+  const mine = new Set(Object.keys(G.s.props).filter(id => ['accord', 'compromis', 'detenu', 'travaux', 'vente'].includes(G.s.props[id].status)).map(id => PDEF(id).building));
+  const sale = new Set(Object.keys(G.s.props).filter(id => G.s.props[id].status === 'listed').map(id => PDEF(id).building));
+  c.font = '600 9px system-ui, sans-serif'; c.textAlign = 'center';
+  for (const b of BUILDINGS) {
+    if (b.id.startsWith('s_')) continue;
+    const x = (b.x + b.w / 2) * T * k, y = (b.y + b.h) * T * k + 10;
+    const col = mine.has(b.id) ? '#f5c542' : sale.has(b.id) ? '#ff7a59' : null;
+    if (col) { c.fillStyle = col; c.beginPath(); c.arc(x, (b.y + b.h / 2) * T * k, 7, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
+    const n = b.name.split(/[,(]/)[0].trim();
+    c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.7)'; c.strokeText(n, x, y); c.fillStyle = '#fff'; c.fillText(n, x, y);
+  }
+  if (E.scene && E.scene.id === 'town') {
+    const x = (E.player.x + 0.5) * T * k, y = (E.player.y + 0.5) * T * k;
+    c.fillStyle = '#2f8cff'; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+  }
+  await UI.panel(`Plan de ${TOWN}`, `<img class="carte" src="${cv.toDataURL('image/jpeg', 0.85)}" alt="Plan de la ville">
+    <p class="muted"><span style="color:#2f8cff">●</span> toi · <span style="color:#f5c542">●</span> tes opérations · <span style="color:#ff7a59">●</span> biens à vendre. À l'est, le quartier des Salins et son phare : beaucoup de petits biens pour démarrer.</p>`);
 }
 
 async function panelOptions() {
@@ -616,7 +684,7 @@ async function panelOptions() {
 // ---------- PNJ ----------
 function spawnTownsfolk() {
   E.npcs.length = 0;
-  [[8, 10, 0], [30, 10, 1], [15, 21, 2], [35, 29, 3]].forEach(([x, y, t]) => E.addNpc({ x, y, pal: TIPS[t][1], tip: t, wander: 2 }));
+  [[8, 10, 0], [30, 10, 1], [15, 21, 2], [35, 29, 5], [58, 20, 3], [66, 29, 4]].forEach(([x, y, t]) => E.addNpc({ x, y, pal: TIPS[t][1], tip: t, wander: 2 }));
   if (G.s.flags.hugoMet) spawnHugo();
 }
 function spawnHugo() { E.addNpc({ id: 'hugo', x: 23, y: 22, pal: 'hugo', dir: 0 }); }
@@ -679,7 +747,7 @@ async function titleScreen() {
     } });
   });
   UI.stack.pop(); el.remove();
-  if (choice === 'cont') { G.s = saved; startWorld(); UI.toast(`Bon retour, ${G.s.name} !`); return; }
+  if (choice === 'cont') { G.s = saved; G.migrate(); startWorld(); UI.toast(`Bon retour, ${G.s.name} !`); return; }
   await newGame();
 }
 
@@ -687,7 +755,7 @@ async function newGame() {
   const v = await new Promise(res => {
     UI.panel('Nouvelle partie', `<form id="ng" class="ng">
       <label for="nm">Ton prénom</label><input id="nm" maxlength="12" value="Alex" autocomplete="off">
-      <span class="lab">Ton allure</span><div class="seg" id="looks">${['hero0', 'hero1', 'hero2'].map((k, i) => `<button type="button" data-f data-l="${k}" class="${i ? '' : 'on'}"><img src="${charCanvas(k, 0, 3).toDataURL()}" alt="Allure ${i + 1}" width="48" height="48"></button>`).join('')}</div>
+      <span class="lab">Ton allure</span><div class="seg" id="looks">${['hero0', 'hero1', 'hero2'].map((k, i) => `<button type="button" data-f data-l="${k}" class="${i ? '' : 'on'}"><img class="pti" src="${UI.portraitURL(k)}" alt="Allure ${i + 1}" width="72" height="72"></button>`).join('')}</div>
       <span class="lab">Difficulté</span><div class="seg" id="modes"><button type="button" data-f data-m="normal" class="on">Normal</button><button type="button" data-f data-m="kaizo">Kaizo</button></div>
       <p class="muted" id="mdesc">Normal : un marché qui monte doucement. Faillite possible, mais tu peux recharger ta sauvegarde manuelle.</p>
       <button type="submit" data-f class="go">Arriver à ${TOWN}</button></form>`, (body, close) => {
@@ -705,7 +773,7 @@ async function newGame() {
   G.initProps();
   startWorld();
   await G.run(async () => {
-    await UI.say(null, `Le car te dépose à ${TOWN}, petit port de la ${REGION}. Dans ton sac : trois chemises, un ordinateur… et ta carte de membre de l'incubateur Greenbull. Sur ton compte : 0 €.`);
+    await UI.say(null, `Le car te dépose à ${TOWN}, petit port de la ${REGION}. Dans ton sac : trois chemises, un ordinateur… et ta carte de membre de l'incubateur Greenbull. Sur ton compte : 2 000 € d'économies. De quoi tenir… si tu commences petit.`);
     await UI.say('Marc Taurel', `(au téléphone) ${v.name} ? Marc, ton coach Greenbull ! Pose tes affaires à la coloc et passe me voir à l'incubateur, le grand bâtiment vert au nord. On va faire de toi un marchand de biens !`);
     G.log(`Arrivée à ${TOWN}. Objectif : devenir marchand de biens.`);
   });

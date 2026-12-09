@@ -1,4 +1,4 @@
-// Interface façon GBA : boîtes de dialogue, menus, panneaux, notifications.
+// Interface : boîtes de dialogue avec portraits, menus, panneaux, notifications.
 const UI = { stack: [], screen: null, panels: null, hudEl: null, locEl: null };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('fr-FR') + ' €';
@@ -31,21 +31,48 @@ function pages(text) {
   return out.length ? out : [''];
 }
 
+// Portraits illustrés (assets/p/*.webp) : qui parle ?
+const PORTRAITS = ['hero0', 'hero1', 'hero2', 'marc', 'sophie', 'claire', 'nadia', 'lea', 'paul', 'sandrine', 'kevin', 'tardieu', 'bertrand', 'juliette', 'cerfa', 'hugo',
+  'momo', 'jojo', 'batiplus', 'elecpro', 'plombix', 'pinceau', 'toitures', 'massif', 'boulangere', 'vieux', 'dame', 'ado', 'recours', 'vendeur', 'vendeuse', 'fille'];
+const PT_ALIAS = {
+  'Hugo': 'hugo', 'Hugo Lacombe': 'hugo', 'Gérard Massif': 'massif', 'Mme Fournil': 'boulangere', 'M. Recours': 'recours', 'Mme Fourcade': 'dame',
+  'Théo': 'ado', 'M. Aubert': 'vieux', 'Inès': 'fille', 'Acquéreur': 'fille', 'Acquéreuse': 'fille', 'Étude Tardieu': 'tardieu', 'Mairie': 'cerfa',
+  'Cabinet Bilan': 'juliette', "Crédit d'Oriane": 'bertrand', 'Claire': 'claire', 'Nadia': 'nadia', 'Bertrand': 'bertrand', 'Brico Sud': 'momo',
+  'Le patron': 'vieux', 'Le vendeur': 'batiplus', 'Tribunal administratif': null, 'BriqueFund': null, 'Chantier': null, 'SMS': null,
+};
+UI.portraitKey = function (who) {
+  if (!who) return null;
+  if (typeof G !== 'undefined' && G.s && who === G.s.name) return G.s.look;
+  if (who in PT_ALIAS) return PT_ALIAS[who];
+  if (typeof CONTACTS !== 'undefined') for (const [k, c] of Object.entries(CONTACTS)) if (c.name === who) return PORTRAITS.includes(k) ? k : null;
+  if (typeof PROPS !== 'undefined' && typeof G !== 'undefined' && G.s) {
+    for (const id of Object.keys(G.s.props)) { const p = PDEF(id); if (p && p.seller && p.seller.name === who) return PORTRAITS.includes(p.seller.pal) ? p.seller.pal : (/^Mme /.test(who) ? 'vendeuse' : 'vendeur'); }
+  }
+  for (const [k, c] of Object.entries(typeof CONTACTS !== 'undefined' ? CONTACTS : {})) if (who.includes(c.name.split(' ')[0]) && PORTRAITS.includes(k)) return k;
+  if (/^(Mme|Famille) /.test(who)) return 'vendeuse';
+  if (/^M\. /.test(who)) return 'vendeur';
+  return null;
+};
+UI.portraitURL = k => `assets/p/${k}.webp`;
+const ptHTML = who => { const k = UI.portraitKey(who); return k ? `<div class="pt${G && G.s && k === G.s.look ? ' me' : ''}"><img src="${UI.portraitURL(k)}" alt=""></div>` : ''; };
+
 UI.say = function (who, text) {
   return new Promise(res => {
     const el = document.createElement('div');
-    el.className = 'dlg';
-    el.innerHTML = `${who ? `<div class="who">${esc(who)}</div>` : ''}<div class="txt"></div><div class="nxt">▼</div>`;
+    const pt = ptHTML(who);
+    el.className = 'dlg' + (pt ? ' haspt' : '');
+    el.innerHTML = `${pt}${who ? `<div class="who">${esc(who)}</div>` : ''}<div class="txt"></div><div class="nxt">▼</div>`;
     const txt = el.querySelector('.txt');
     const pg = pages(text); let i = 0, n = 0, timer = null, full = '';
     const start = () => {
       full = pg[i]; n = 0; txt.textContent = ''; el.classList.remove('done');
       clearInterval(timer);
       const step = { lent: 1, normal: 2, rapide: 4 }[FX.prefs.text] || 2;
-      timer = setInterval(() => { n += step; txt.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(timer); el.classList.add('done'); } }, 16);
+      el.classList.add('talk');
+      timer = setInterval(() => { n += step; txt.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(timer); el.classList.add('done'); el.classList.remove('talk'); } }, 16);
     };
     const adv = () => {
-      if (n < full.length) { n = full.length; txt.textContent = full; clearInterval(timer); el.classList.add('done'); return; }
+      if (n < full.length) { n = full.length; txt.textContent = full; clearInterval(timer); el.classList.add('done'); el.classList.remove('talk'); return; }
       if (++i < pg.length) return start();
       clearInterval(timer); close(); res();
     };
@@ -61,7 +88,8 @@ UI.choose = function (prompt, options, o = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'choose' + (o.wide ? ' wide' : '');
     const opts = options.map(x => typeof x === 'string' ? { label: x } : x);
-    wrap.innerHTML = (prompt ? `<div class="dlg done">${o.who ? `<div class="who">${esc(o.who)}</div>` : ''}<div class="txt">${esc(prompt)}</div></div>` : '') +
+    const pt = prompt ? ptHTML(o.who) : '';
+    wrap.innerHTML = (prompt ? `<div class="dlg done${pt ? ' haspt still' : ''}">${pt}${o.who ? `<div class="who">${esc(o.who)}</div>` : ''}<div class="txt">${esc(prompt)}</div></div>` : '') +
       `<div class="menu" role="listbox">${opts.map((x, i) => `<div class="it${x.disabled ? ' off' : ''}" data-i="${i}"><span class="lb">${esc(x.label)}</span>${x.note ? `<span class="nt">${esc(x.note)}</span>` : ''}</div>`).join('')}</div>`;
     const items = [...wrap.querySelectorAll('.it')];
     let cur = Math.max(0, opts.findIndex(x => !x.disabled));

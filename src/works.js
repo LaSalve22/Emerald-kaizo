@@ -17,6 +17,7 @@ F.optEffect = (prop, opts = {}) => {
     cost += O.cost(prop); value += O.value || 0; gain += O.dpe || 0; speed *= O.speed || 1;
   }
   const from = DPE_ORDER.indexOf(prop.dpe || 'D');
+  if (from < 0) return { cost, value, dpe: prop.dpe, dpeFrom: prop.dpe, gainClasses: 0, speed }; // box, cave : pas de DPE
   const to = Math.max(1, from - gain); // on ne vise pas mieux que B en rénovation
   value += 0.02 * (from - to);
   return { cost, value, dpe: DPE_ORDER[to], dpeFrom: prop.dpe, gainClasses: from - to, speed };
@@ -154,8 +155,8 @@ async function panelAnnuaire() {
   const html = `<div class="cards">${ARTISANS.map(a => {
     const C = CONTACTS[a], A = C.art, met = G.met(a);
     const price = A.mult <= 0.85 ? '€' : A.mult <= 1 ? '€€' : '€€€';
-    const cv = charCanvas(C.pal, 0, 3).toDataURL();
-    return `<div class="card2 art ${met ? '' : 'unmet'}"><img src="${cv}" alt="" width="48" height="60"><div><h3>${esc(C.name)}</h3><p>${esc(C.role)}</p>
+    const cv = UI.portraitURL(a);
+    return `<div class="card2 art ${met ? '' : 'unmet'}"><img class="pti" src="${cv}" alt="" width="64" height="64"><div><h3>${esc(C.name)}</h3><p>${esc(C.role)}</p>
       <p class="muted">Lots : ${esc(lotsTxt(a))}</p>
       <p>Prix <b>${price}</b> · fiabilité <span class="st">${stars(A.fiab)}</span> · rapidité ${stars(Math.min(1, A.speed * 0.8))}<br>Réponse aux devis : ≈ ${A.react} j${A.ghost ? ' (parfois jamais)' : ''}</p>
       <p class="muted">${esc(A.note || '')}</p>

@@ -4,21 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marchand de Biens : Édition Émeraude</title>
-<meta name="claude:search" content="Jeu de rôle en pixel art façon console portable 16 bits : on incarne un aspirant marchand de biens sans argent qui arrive dans un petit port imaginaire. On se déplace sur la carte, on se constitue un réseau, on négocie en duels au tour par tour, puis on signe compromis, financements, autorisations d'urbanisme et chantiers pour revendre avec une marge. Simulation immobilière pédagogique, style RPG rétro.">
+<meta name="claude:search" content="Jeu de rôle façon console portable moderne, avec portraits illustrés et dialogues en surcouche : on incarne un aspirant marchand de biens sans argent qui arrive dans un petit port imaginaire. On se déplace sur la carte, on se constitue un réseau, on négocie en duels au tour par tour, puis on signe compromis, financements, autorisations d'urbanisme et chantiers pour revendre avec une marge. Simulation immobilière pédagogique, mini-jeux de chantier, conditions suspensives et précommercialisation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&family=VT323&display=swap" rel="stylesheet">
 <style>
 /* VOICE  : un RPG de poche rétro, chaleureux et malin, qui apprend le métier de marchand de biens.
    IDEA   : une console portable émeraude, comme celle qu'on glissait dans sa poche, avec son écran.
    PICTURE: la ville pixel art elle-même, au centre de la coque, entourée des boutons.
-   COLOUR+TYPE : coque émeraude profonde, boutons or et prune, écran aux couleurs de la ville ; Pixelify Sans partout.
+   COLOUR+TYPE : coque émeraude profonde, boutons or et prune, écran aux couleurs de la ville ; Nunito partout.
    LAYOUT : coque centrée, écran 3:2 en haut, croix et boutons dessous ; panneaux papier par-dessus la coque. */
 :root{color-scheme:dark;--shell:#0f6b56;--shell2:#0a4d3e;--edge:#08392e;--gold:#f2c94c;--plum:#7d2e5b;--ink:#1d2621;--paper:#fbf6e8;--night:#0d1714}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%}
-body{background:radial-gradient(1200px 700px at 50% 0%,#1d3a32,var(--night));color:#e9efe9;font:16px/1.5 "Pixelify Sans",ui-monospace,monospace;font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0;display:flex;flex-direction:column;align-items:center;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{background:radial-gradient(1200px 700px at 50% 0%,#1d3a32,var(--night));color:#e9efe9;font:16px/1.5 Nunito,ui-monospace,monospace;font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0;display:flex;flex-direction:column;align-items:center;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 .wrap{width:min(100%,780px);padding:12px 8px 20px}
 .shell{position:relative;background:linear-gradient(170deg,#138069,var(--shell) 40%,var(--shell2));border-radius:22px 22px 60px 22px;padding:clamp(12px,3vw,26px);box-shadow:inset 0 3px 0 rgba(255,255,255,.18),inset 0 -6px 0 var(--edge),0 18px 40px rgba(0,0,0,.5)}
 .brand{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#bfe7da;margin:0 6px 8px;letter-spacing:.02em}
@@ -156,7 +156,7 @@ body{background:radial-gradient(1200px 700px at 50% 0%,#1d3a32,var(--night));col
 .tabs button{border-radius:10px 10px 0 0;border-bottom:0;margin-bottom:0;padding:.35em .9em}
 .tabs button.on{background:var(--gold);border-color:#6b4e00}
 svg.plan{width:100%;max-height:52vh;background:#fbf8ef;border:2px solid #2d3b55;border-radius:8px;margin:.3em 0}
-svg.plan .pr{font:700 11px 'Pixelify Sans',sans-serif;fill:#2d2438;paint-order:stroke;stroke:#fbf8ef;stroke-width:3px}
+svg.plan .pr{font:700 11px Nunito,sans-serif;fill:#2d2438;paint-order:stroke;stroke:#fbf8ef;stroke-width:3px}
 svg.plan .pm{font:12px VT323,monospace;fill:#5a4f66;paint-order:stroke;stroke:#fbf8ef;stroke-width:3px}
 svg.plan .pt{font:10px VT323,monospace;fill:#6b4e00}
 svg.plan .pn{font:700 11px VT323,monospace;fill:#fff;pointer-events:none}
@@ -174,15 +174,111 @@ h4{margin:.8em 0 .3em}
 @media(prefers-reduced-motion:reduce){.dlg.done .nxt,.battle .spr.hit,.flash{animation:none}.battle .bar b{transition:none}}
 @media(max-width:700px){.panel{position:fixed;inset:0;border-radius:0;border-width:0}}
 @media(max-width:600px){.lab{width:auto;flex-basis:100%}.ph h2{font-size:17px}.pb{padding:10px 12px 18px}}
+
+/* ===== v3 : console moderne, rendu HD, dialogues illustrés ===== */
+:root{--shell:#123c34;--shell2:#0b2823;--edge:#061713;--accent:#2fd3a0;--glass:rgba(14,22,30,.78)}
+body{font-family:Nunito,system-ui,sans-serif;font-weight:600;background:radial-gradient(1400px 800px at 50% -10%,#1f4a40,#071210 70%)}
+.wrap{width:min(100%,900px)}
+.shell{background:linear-gradient(160deg,#1b2a33,#11191f 60%,#0b1115);border-radius:34px;box-shadow:inset 0 2px 0 rgba(255,255,255,.08),inset 0 -4px 0 #05080a,0 24px 60px rgba(0,0,0,.6);border:1px solid #24343e}
+.shell::before,.shell::after{content:"";position:absolute;top:18%;bottom:18%;width:10px;border-radius:6px;background:linear-gradient(#2fd3a0,#0f8a68)}
+.shell::before{left:-5px}.shell::after{right:-5px;background:linear-gradient(#f2c94c,#c98f12)}
+.brand{color:#8fb3a8;font-weight:800;letter-spacing:.08em;font-size:12px}
+.brand b{color:var(--accent)}
+.led{background:#2fd3a0;box-shadow:0 0 10px #2fd3a0}
+.bezel{background:#05080a;border-radius:16px;padding:clamp(6px,1.4vw,10px);box-shadow:inset 0 0 0 1px #1c2a30}
+.screen{border-radius:8px;font-size:clamp(12px,2.35cqi,18px);line-height:1.4}
+#cv{image-rendering:auto}
+#hud span{background:var(--glass);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:.15em .7em;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#hud .neg{color:#ff8a80}
+#loc{background:var(--glass);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:.2em .8em;backdrop-filter:blur(6px)}
+/* tilt-shift léger sur la ville */
+.screen.tilt::before,.screen.tilt::after{content:"";position:absolute;left:0;right:0;height:16%;z-index:1;pointer-events:none;backdrop-filter:blur(2.2px);-webkit-backdrop-filter:blur(2.2px)}
+.screen.tilt::before{top:0;mask:linear-gradient(#000,transparent);-webkit-mask:linear-gradient(#000,transparent)}
+.screen.tilt::after{bottom:0;mask:linear-gradient(transparent,#000);-webkit-mask:linear-gradient(transparent,#000)}
+/* dialogues : verre dépoli + portrait illustré */
+.dlg{left:1.8%;right:1.8%;bottom:2.2%;min-height:27%;background:linear-gradient(180deg,rgba(20,30,40,.9),rgba(10,16,22,.94));color:#f3f6f8;border:1px solid rgba(255,255,255,.22);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12);padding:.7em 1.1em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-weight:600}
+.dlg .who{top:-1.05em;left:1em;background:linear-gradient(90deg,#2fd3a0,#1a9e7a);color:#04140f;font-weight:900;border:0;border-radius:999px;padding:.1em .9em;box-shadow:0 3px 10px rgba(0,0,0,.35);letter-spacing:.02em}
+.dlg .nxt{color:var(--accent)}
+.dlg.haspt{padding-left:calc(27% + 1em)}
+.dlg.haspt .who{left:calc(27% + .6em)}
+.dlg .pt{position:absolute;left:.6em;bottom:.5em;width:25%;aspect-ratio:1;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#3c5a66,#16232b);border:2px solid rgba(255,255,255,.75);box-shadow:0 10px 24px rgba(0,0,0,.5);transform-origin:50% 100%;animation:ptin .35s cubic-bezier(.2,1.4,.4,1)}
+.dlg .pt img{width:100%;height:100%;object-fit:cover;display:block}
+.dlg .pt.me{border-color:var(--accent)}
+.dlg.talk .pt img{animation:talk .32s ease-in-out infinite alternate}
+.dlg.still .pt{animation:none}
+@keyframes ptin{from{transform:translateY(30%) scale(.7);opacity:0}to{transform:none;opacity:1}}
+@keyframes talk{to{transform:translateY(-1.5%) scale(1.015)}}
+.menu{background:linear-gradient(180deg,rgba(24,36,46,.95),rgba(12,18,24,.97));color:#eef3f5;border:1px solid rgba(255,255,255,.22);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.5);backdrop-filter:blur(8px);padding:.35em 0}
+.it{padding:.2em .9em .2em 1.5em}
+.it .nt{color:#9fb5bf}
+.it.cur{background:linear-gradient(90deg,rgba(47,211,160,.28),rgba(47,211,160,.05))}
+.it.cur::before{color:var(--accent)}
+.it.off{color:#5f6f78}
+.toast{background:linear-gradient(90deg,#f2c94c,#ffd978);border:0;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.35);font-weight:800}
+/* combat de négociation : décor illustré + portraits */
+.battle .bg{background:#223 center/cover no-repeat}
+.battle .bg::before,.battle .bg::after{display:none}
+.battle::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 40%,rgba(0,0,0,.45));pointer-events:none}
+.battle .spr{width:27%;aspect-ratio:1;border-radius:18px;overflow:hidden;border:3px solid rgba(255,255,255,.85);box-shadow:0 14px 30px rgba(0,0,0,.5);z-index:1}
+.battle .spr img{width:100%;height:100%;object-fit:cover;display:block}
+.battle .spr.opp{right:auto;left:36%;top:5%;width:24%}
+.battle .spr.me{left:4%;top:auto;bottom:33%;width:20%;border-color:var(--accent)}
+.battle .card{background:var(--glass);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:14px;backdrop-filter:blur(8px);z-index:2;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.battle .card.opp{left:3%;top:7%;width:31%}
+.battle .card.me{left:26%;right:auto;top:auto;bottom:35%;width:31%;border-radius:14px}
+.battle .bar i{background:rgba(0,0,0,.5)}
+.battle .sub{color:#b9c9d0}
+/* titre illustré */
+.title{background:#0a1a16 url(assets/bg/title.webp) center/cover no-repeat}
+.title::before{background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.55))}
+.title>*{position:relative}
+.logo h1{font-weight:900;color:#fff;text-shadow:0 4px 0 #0f6b56,0 10px 26px rgba(0,0,0,.6);letter-spacing:.01em}
+.logo small,.logo p{text-shadow:0 2px 8px rgba(0,0,0,.8);color:#fff4cf;font-weight:800}
+.tbtn button{background:var(--glass);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;backdrop-filter:blur(6px);font-weight:800}
+.tbtn button.cur,.tbtn button:hover{background:linear-gradient(90deg,#2fd3a0,#1a9e7a);color:#04140f}
+.title .hint{color:#fff;text-shadow:0 1px 4px #000}
+/* panneaux */
+.panel{border:0;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.ph{background:linear-gradient(90deg,#0f6b56,#14806a)}
+.ph h2{font-weight:900}
+img.pti{image-rendering:auto!important;border-radius:12px;object-fit:cover;background:#dde8e3}
+.ng img,.card2.ct img,.card2.art img{image-rendering:auto}
+.ng #looks button{padding:4px;border-radius:14px}
+.carte{width:100%;border-radius:10px;border:2px solid #2d3b55;display:block}
+/* conditions suspensives */
+.cs{display:grid;gap:8px;margin:10px 0}
+.csl{display:flex;gap:.7em;align-items:flex-start;background:#fff;border:2px solid #cfd8cf;border-radius:12px;padding:.5em .7em;cursor:pointer}
+.csl input{width:1.3em;height:1.3em;margin-top:.15em;accent-color:#0f6b56;flex:none}
+.csl span{display:flex;flex-direction:column}
+.csl small{color:#5a6660;font-weight:500}
+.csl.off{opacity:.5;cursor:not-allowed}
+.csacc{display:flex;align-items:center;gap:10px;margin:10px 0;font-weight:800}
+.csacc .bar{flex:1;height:14px;background:#e3e6df;border-radius:999px;overflow:hidden}
+.csacc .bar i{display:block;height:100%;transition:width .25s,background .25s}
+.pb .go{background:linear-gradient(90deg,#2fd3a0,#1a9e7a);border:0;font-weight:900;color:#04140f;min-height:48px;width:100%}
+/* mini-jeux de chantier */
+.mg{position:absolute;inset:0;z-index:25;background:#0b1115;display:flex;flex-direction:column;animation:ptin .3s}
+.mgbg{position:absolute;inset:0;background:url(assets/bg/chantier.webp) center/cover;filter:brightness(.55) saturate(1.1)}
+.mghd{position:relative;display:flex;gap:.8em;align-items:center;padding:.4em .8em;color:#fff}
+.mghd b{font-weight:900;font-size:1.05em;text-shadow:0 2px 6px #000}
+.mghd span{background:var(--glass);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:.05em .7em;font-family:VT323,monospace;font-size:1.25em}
+.mghd .mgt{margin-left:auto}
+.mg canvas{position:relative;flex:1;min-height:0;width:100%;touch-action:none;cursor:pointer}
+.mghelp{position:relative;text-align:center;color:#e9f3ef;font-size:.8em;padding:.2em .8em .5em;text-shadow:0 1px 4px #000}
+.dpad button{background:#232f37;color:#9fb5bf;box-shadow:inset 0 -3px 0 #0d1418}.dpad i{background:#232f37}
+.ab button{background:radial-gradient(circle at 35% 30%,#3fe3b0,#13906c);color:#04140f;box-shadow:inset 0 -4px 0 #0b5a43,0 4px 10px rgba(0,0,0,.4)}
+.ab button.b{background:radial-gradient(circle at 35% 30%,#ffdf7a,#d39b17);box-shadow:inset 0 -4px 0 #8a6209,0 4px 10px rgba(0,0,0,.4)}
+.ss button{background:#232f37;color:#9fb5bf;box-shadow:inset 0 -3px 0 #0d1418;border-radius:999px;font-weight:800}
+@media(prefers-reduced-motion:reduce){.dlg .pt,.dlg.talk .pt img,.mg{animation:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="shell">
-    <div class="brand"><span><span class="led"></span>POWER</span><b>GREENBULL · MDB</b></div>
+    <div class="brand"><span><span class="led"></span>ÉMERAUDE</span><b>MARCHAND DE BIENS</b></div>
     <div class="bezel">
       <div class="screen" id="screen">
-        <canvas id="cv" width="240" height="160" aria-label="Carte du jeu"></canvas>
+        <canvas id="cv" width="288" height="192" aria-label="Carte du jeu"></canvas>
         <div id="hud" hidden></div>
         <div id="loc"></div>
       </div>
@@ -203,6 +299,7 @@ h4{margin:.8em 0 .3em}
 <script src="src/fx.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/ui.js"></script>
+<script src="src/minigames.js"></script>
 <script src="src/battle.js"></script>
 <script src="src/game.js"></script>
 <script src="src/interior.js"></script>
