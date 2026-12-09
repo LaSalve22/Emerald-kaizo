@@ -326,6 +326,7 @@ async function visite(id) {
   ps.visited = true;
   if (!ps.constats) ps.constats = { found: [], total: 0 };
   const town = { x: E.player.x, y: E.player.y, dir: E.player.dir, npcs: E.npcs };
+  UI.scene(null);
   IV.found = new Set(ps.constats.found);
   await E.transition(() => {
     const sc = buildInterior(id);

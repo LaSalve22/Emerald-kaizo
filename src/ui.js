@@ -9,6 +9,59 @@ UI.init = function (screen, panels) {
   UI.hudEl = screen.querySelector('#hud'); UI.locEl = screen.querySelector('#loc');
 };
 UI.active = () => UI.stack.length > 0;
+
+// ---------- décor plein écran (rendu réaliste) quand on entre dans un lieu ----------
+UI.scene = function (key) {
+  let el = UI.screen.querySelector('.scene');
+  if (!key) { if (el) { el.classList.add('out'); setTimeout(() => el.remove(), 350); } return; }
+  if (el && el.dataset.k === key && !el.classList.contains('out')) return;
+  if (el) el.remove();
+  el = document.createElement('div');
+  el.className = 'scene'; el.dataset.k = key;
+  el.innerHTML = `<img src="assets/bg/${key}.webp" alt="">`;
+  UI.screen.appendChild(el);
+};
+
+// ---------- HUD : boussole avec repère d'objectif, suivi de quête ----------
+UI.HEAD = [180, 0, 270, 90]; // bas, haut, gauche, droite → cap en degrés (0 = nord)
+UI.initHud = function () {
+  const c = document.createElement('div');
+  c.className = 'compass'; c.setAttribute('aria-hidden', 'true');
+  const marks = ['N', '·', 'NE', '·', 'E', '·', 'SE', '·', 'S', '·', 'SO', '·', 'O', '·', 'NO', '·'];
+  const strip = [...marks, ...marks, ...marks].map((m, i) => `<i class="${m.length === 1 && m !== '·' ? 'card' : ''}" style="left:${i * 22.5 / 1080 * 100}%">${m}</i>`).join('');
+  c.innerHTML = `<div class="cstrip">${strip}</div><b class="cobj">◆</b><span class="cmid"></span>`;
+  const q = document.createElement('div');
+  q.className = 'quest';
+  UI.screen.append(c, q);
+  UI.compass = c; UI.quest = q; UI.heading = 0;
+  setInterval(UI.tickHud, 80);
+};
+UI.tickHud = function () {
+  if (!UI.compass || typeof E === 'undefined' || !E.player || !G.s) return;
+  const town = E.scene && E.scene.id === 'town';
+  UI.compass.hidden = UI.quest.hidden = !town || !!UI.screen.querySelector('.title, .scene, .battle, .mg');
+  const target = UI.HEAD[E.player.dir] ?? 0;
+  let d = ((target - UI.heading + 540) % 360) - 180;
+  UI.heading = (UI.heading + d * 0.35 + 360) % 360;
+  // bande de 3 tours (1080°) large de 600 % : la boussole montre 180°
+  const strip = UI.compass.firstChild;
+  strip.style.transform = `translateX(${50 / 6 - (360 + UI.heading) / 1080 * 100}%)`;
+  const obj = UI.compass.querySelector('.cobj'), b = G.target && G.target();
+  if (b && town) {
+    const dx = (b.x + b.door + 0.5) - (E.player.x + 0.5), dy = (b.y + b.h) - (E.player.y + 0.5);
+    const ang = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    const rel = ((ang - UI.heading + 540) % 360) - 180;
+    obj.hidden = false;
+    obj.style.left = `${50 + Math.max(-32, Math.min(32, rel / 90 * 50))}%`;
+    obj.classList.toggle('edge', Math.abs(rel) > 86);
+    obj.title = `${b.name} · ${Math.round(Math.hypot(dx, dy) * 3)} m`;
+  } else obj.hidden = true;
+};
+UI.setQuest = function (title, sub) {
+  if (!UI.quest) return;
+  const html = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+  if (UI.quest.innerHTML !== html) { UI.quest.innerHTML = html; UI.quest.classList.remove('pop'); void UI.quest.offsetWidth; UI.quest.classList.add('pop'); }
+};
 UI.handle = function (k) {
   const top = UI.stack[UI.stack.length - 1];
   if (!top) return false;

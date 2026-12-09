@@ -76,6 +76,26 @@ G.hud = () => {
   if (!G.s || !UI.hudEl) return;
   E.setSeason(seasonOf(dateOf(G.s.day).getMonth()));
   UI.hudEl.innerHTML = `<span>${esc(dateStr(G.s.day))}</span><span class="${G.s.cash < 0 ? 'neg' : ''}">${eur(G.s.cash)}</span>`;
+  const m = G.s.missions, mid = Object.keys(MISSIONS).find(k => m[k] === 'active');
+  if (typeof advice === 'function') UI.setQuest(mid ? MISSIONS[mid].title : 'Marchand de biens', mid === 'm1' ? MISSIONS.m1.desc : advice().split('. ')[0].replace(/ : .*$/, ''));
+};
+// bâtiment visé par le repère de la boussole
+G.target = () => {
+  const s = G.s; if (!s) return null;
+  const order = ['accord', 'compromis', 'travaux', 'detenu', 'vente'];
+  for (const st of order) {
+    const id = Object.keys(s.props).find(k => s.props[k].status === st);
+    if (!id) continue;
+    if (st === 'accord') return BMAP.notaire;
+    if (st === 'compromis') return s.props[id].c.fin.status === 'ok' ? BMAP.notaire : BMAP.cafe;
+    return BMAP[PDEF(id).building];
+  }
+  const m = s.missions;
+  if (m.m1 === 'active') return BMAP.greenbull;
+  if (m.m3 === 'active') return s.flags.t2found ? BMAP.greenbull : BMAP.express;
+  if (m.m4 === 'active' && !G.has('structure')) return BMAP.compta;
+  const listed = Object.keys(s.props).find(k => s.props[k].status === 'listed' && PDEF(k).small);
+  return listed ? BMAP[PDEF(listed).building] : null;
 };
 
 G.refreshSigns = () => {

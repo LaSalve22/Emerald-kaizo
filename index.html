@@ -229,7 +229,7 @@ body{font-family:Nunito,system-ui,sans-serif;font-weight:600;background:radial-g
 .battle .bar i{background:rgba(0,0,0,.5)}
 .battle .sub{color:#b9c9d0}
 /* titre illustré */
-.title{background:#0a1a16 url(assets/bg/title.webp) center/cover no-repeat}
+.title{background:#0a1a16 url(assets/bg/port.webp) center/cover no-repeat}
 .title::before{background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.55))}
 .title>*{position:relative}
 .logo h1{font-weight:900;color:#fff;text-shadow:0 4px 0 #0f6b56,0 10px 26px rgba(0,0,0,.6);letter-spacing:.01em}
@@ -300,6 +300,40 @@ img.pti{image-rendering:auto!important;border-radius:12px;object-fit:cover;backg
   .title .logo h1{font-size:2.2em}
   .tbtn{min-width:78%}
   .screen.tilt::before,.screen.tilt::after{height:10%}
+}
+
+/* ===== v4 : décors réalistes plein écran + HUD façon jeu d'action moderne ===== */
+.scene{position:absolute;inset:0;z-index:12;overflow:hidden;background:#000;animation:scin .45s ease-out}
+.scene img{width:100%;height:100%;object-fit:cover;display:block;animation:kb 28s ease-in-out infinite alternate;transform-origin:60% 45%}
+.scene::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),transparent 22%,transparent 55%,rgba(0,0,0,.55)),radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.45))}
+.scene.out{animation:scout .35s forwards}
+@keyframes scin{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+@keyframes scout{to{opacity:0}}
+@keyframes kb{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.12) translate(-2%,-1.5%)}}
+#hud{z-index:13}
+#hud span{background:rgba(0,0,0,.38);border:0;box-shadow:none;text-shadow:0 1px 3px #000;font-size:1.15em}
+#hud{flex-direction:column;align-items:flex-end;gap:.25em;left:auto;right:2%;top:3%}
+.compass{position:absolute;top:2.6%;left:50%;transform:translateX(-50%);width:34%;height:1.7em;overflow:hidden;z-index:13;pointer-events:none;-webkit-mask:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);border-bottom:1px solid rgba(255,255,255,.55)}
+.cstrip{position:absolute;inset:0 auto 0 0;width:600%;transition:none}
+.cstrip i{position:absolute;top:.1em;transform:translateX(-50%);font-style:normal;color:#fff;font-size:.62em;font-weight:800;text-shadow:0 1px 3px #000;opacity:.8}
+.cstrip i.card{font-size:.82em;opacity:1}
+.cmid{position:absolute;left:50%;bottom:0;width:2px;height:.45em;background:#fff;transform:translateX(-50%);box-shadow:0 0 4px #000}
+.cobj{position:absolute;top:.05em;transform:translateX(-50%);color:#ffd45a;font-size:.85em;text-shadow:0 0 6px rgba(255,190,40,.9),0 1px 2px #000;transition:left .15s linear}
+.cobj.edge{opacity:.55}
+.quest{position:absolute;top:3%;left:2.5%;max-width:28%;z-index:13;pointer-events:none;color:#fff;text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:.1em}
+.quest b{font-size:.72em;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:#ffd45a;line-height:1.15}
+.quest b::before{content:"◆ ";color:#ffd45a}
+.quest span{font-size:.66em;font-weight:700;line-height:1.25;border-top:1px solid rgba(255,255,255,.5);padding-top:.2em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.quest.pop{animation:qpop .6s ease-out}
+@keyframes qpop{from{opacity:0;transform:translateX(-8%)}to{opacity:1;transform:none}}
+/* dialogues façon sous-titres de cinématique quand on est dans un décor */
+.screen:has(.scene) .dlg{background:linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,.72));border-color:rgba(255,255,255,.12)}
+@media(prefers-reduced-motion:reduce){.scene,.scene img,.quest.pop{animation:none}}
+@media (orientation:portrait) and (max-width:760px){
+  .compass{top:1.5%;width:66%}
+  .quest{top:8.5%;max-width:56%}
+  #hud{top:8.5%}
+  .quest b{font-size:.8em}.quest span{font-size:.74em}
 }
 </style>
 </head>

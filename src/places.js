@@ -335,6 +335,17 @@ function compromisLabel(id) {
   return `${PDEF(id).short} (${eur(c.P)}) : financement ${fin}${G.finReady(id) && c.fin.status !== 'ok' ? ' (ou fonds propres)' : ''}${c.urba ? `, urbanisme ${urbaLabel(c.urba)}` : ''}. ${c.acte ? 'Acte programmé.' : `Date limite : ${dateShort(c.deadline)}.`}`;
 }
 
+// décor réaliste affiché en plein écran pour chaque lieu
+const SCENE_OF = { cafe: 'cafe', notaire: 'notaire', mairie: 'place', greenbull: 'place', eglise: 'place', banque: 'place', boulangerie: 'place', port: 'port', capitainerie: 'port', express: 'rue', compta: 'rue', brico: 'chantier', home: 'salon', halle: 'salins', phare: 'salins' };
+function sceneFor(bid) {
+  if (SCENE_OF[bid]) return SCENE_OF[bid];
+  const b = BMAP[bid];
+  const id = Object.keys(G.s.props).find(k => PDEF(k).building === bid);
+  if (id && G.s.props[id].status === 'travaux') return 'chantier';
+  if (id && G.s.props[id].o && G.s.props[id].o.worksDone && G.s.props[id].o.ch) return 'salon';
+  return b && b.x >= 46 ? 'salins' : 'rue';
+}
+
 // ---------- portes des biens ----------
 async function propDoor(bid) {
   const ids = Object.keys(G.s.props).filter(id => PDEF(id).building === bid);
@@ -711,7 +722,12 @@ function startWorld() {
   PALS.me = PALS[s.look];
   spawnTownsfolk();
   E.isBlocked = () => UI.active() || G.busy > 0;
-  E.onDoor = id => G.run(() => id === 'exit' ? endVisit() : (BMAP[id].noEnter || !id.startsWith('p_') && !id.startsWith('s_')) ? (PLACES[id] ? PLACES[id]() : UI.say(null, BMAP[id].name)) : propDoor(id));
+  E.onDoor = id => G.run(async () => {
+    if (id === 'exit') return endVisit();
+    UI.scene(sceneFor(id));
+    try { await ((BMAP[id].noEnter || !id.startsWith('p_') && !id.startsWith('s_')) ? (PLACES[id] ? PLACES[id]() : UI.say(null, BMAP[id].name)) : propDoor(id)); }
+    finally { UI.scene(null); }
+  });
   E.onTalk = n => G.run(() => n.id === 'seller' ? sellerTalk() : talk(n));
   E.onLocation = label => { if (UI.locEl.textContent !== label) { UI.locEl.textContent = label; UI.locEl.classList.toggle('on', !!label); } };
   G.hud(); G.refreshSigns();
@@ -832,5 +848,6 @@ document.querySelectorAll('[data-k]:not(.dpad [data-k])').forEach(b => {
 });
 
 UI.init(document.getElementById('screen'), document.getElementById('panels'));
+UI.initHud();
 E.init(document.getElementById('cv'));
 titleScreen();

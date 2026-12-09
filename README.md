@@ -23,7 +23,7 @@ Ouvrir `index.html` dans un navigateur (aucune installation).
 | `src/works.js` | Postes de travaux, options de valorisation (DPE), annuaire des artisans, devis |
 | `src/ui.js` | Dialogues, menus, panneaux |
 | `src/minigames.js` | Mini-jeux de chantier (démolition, raccordements, peinture, tranchée), 3 jours chacun |
-| `assets/p`, `assets/bg` | Portraits et décors illustrés (générés avec Higgsfield) |
+| `assets/p`, `assets/bg` | Portraits illustrés et 8 décors réalistes plein écran (port, place, rue, Salins, café, notaire, chantier, salon), générés avec Higgsfield |
 | `src/battle.js` | Duels de négociation et quiz du rival |
 | `src/game.js` | Temps, échéancier, compromis, acte, chantier, ventes |
 | `src/places.js` | Lieux, PNJ, menus, écran titre |
