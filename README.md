@@ -9,6 +9,16 @@ Ouvrir `index.html` dans un navigateur (aucune installation).
 - Flèches ou ZQSD : se déplacer · Espace ou Entrée : A · Échap ou X : B (maintenir pour courir) · M : menu
 - Sur mobile : croix directionnelle et boutons à l'écran.
 
+## Jouer sur iPhone
+
+Le jeu est hébergé gratuitement par GitHub Pages : https://lasalve22.github.io/Emerald-kaizo/
+(activation une seule fois : dépôt GitHub → Settings → Pages → « Deploy from a branch », choisir la branche du jeu et le dossier « / (root) »).
+
+Sur l'iPhone, ouvrir l'adresse dans Safari → bouton Partager → « Sur l'écran d'accueil ».
+Le jeu s'ouvre alors en plein écran comme une appli, fonctionne hors connexion (`sw.js`)
+et garde la sauvegarde sur le téléphone. Après une modification des fichiers du jeu,
+relancer `python3 tools/build_sw.py` pour mettre à jour le cache hors connexion.
+
 ## Structure
 
 | Fichier | Rôle |
