@@ -27,7 +27,16 @@ Ouvrir `index.html` dans un navigateur (aucune installation).
 | `src/battle.js` | Duels de négociation et quiz du rival |
 | `src/game.js` | Temps, échéancier, compromis, acte, chantier, ventes |
 | `src/places.js` | Lieux, PNJ, menus, écran titre |
+| `assets/chars` | Planches de marche des personnages (4 directions × 9 images), assemblées depuis la banque LPC et recolorées selon les palettes de `src/data.js` |
+| `tools/build_chars.py` | Régénère `assets/chars` : `python3 tools/build_chars.py <dépôt Universal-LPC-Spritesheet-Character-Generator>` |
 | `docs/GDD.md` | Document de conception |
+
+## Crédits des personnages
+
+Les sprites des personnages viennent du [Liberated Pixel Cup](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator)
+(licences CC-BY-SA 3.0 / GPL 3.0, certaines aussi OGA-BY 3.0). Ils ont été assemblés et recolorés pour le jeu ;
+ces planches modifiées sont redistribuées sous les mêmes licences. Auteurs et sources de chaque calque :
+`assets/chars/CREDITS.csv`.
 
 ## Tests
 

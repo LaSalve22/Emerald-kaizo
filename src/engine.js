@@ -764,6 +764,26 @@ E.interact = function () {
 };
 
 function frameOf(e) { return e.moving ? (e.t < 0.5 ? (e.alt ? 1 : 2) : 0) : 0; }
+// Personnages LPC (Liberated Pixel Cup, CC-BY-SA 3.0 — voir assets/chars/CREDITS.csv) :
+// planche de marche 4 directions × 9 images de 64 px, construite par tools/build_chars.py.
+// Tant que l'image n'est pas chargée (ou si elle manque), on dessine la silhouette vectorielle.
+const SPRITES = {};
+const LPC_ROW = [2, 0, 1, 3]; // nos directions bas/haut/gauche/droite -> lignes LPC
+setTimeout(() => Object.keys(PALS).forEach(k => k !== 'me' && spriteOf(k)), 0);
+function spriteOf(key) {
+  let im = SPRITES[key];
+  if (!im) { im = SPRITES[key] = new Image(); im.src = 'assets/chars/' + key + '.png'; }
+  return im.complete && im.naturalWidth ? im : null;
+}
+function drawPerson(c, key, pal, X, Y, e, blink) {
+  const im = spriteOf(key === 'me' ? (E.player.pal || 'hero0') : key);
+  if (!im) return drawChar(c, X, Y, pal, e.dir, frameOf(e), blink);
+  const col = e.moving ? 1 + Math.floor(((e.alt ? 1 : 0) + Math.min(e.t || 0, 0.999)) * 4) % 8 : 0;
+  ell(c, X + 8, Y + 19.3, 4.8, 1.5, 'rgba(10,20,30,.3)');
+  const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = false;
+  c.drawImage(im, col * 64, LPC_ROW[e.dir] * 64, 64, 64, X - 8, Y - 11.7, 32, 32);
+  c.imageSmoothingEnabled = sm;
+}
 
 E.render = function (dt) {
   const ctx = E.ctx, S = E.S, sc = E.scene, p = E.player, t = E.t;
@@ -787,10 +807,10 @@ E.render = function (dt) {
   const ents = [...E.npcs.filter(n => n.visible !== false), p].sort((a, b) => a.ry - b.ry);
   const blinkOn = ((t / 3200) % 1) > 0.965;
   for (const e of ents) {
-    const pal = PALS[e === p ? p.pal : e.pal] || PALS.vendeur;
+    const key = e === p ? p.pal : e.pal, pal = PALS[key] || PALS.vendeur;
     const X = e.rx, Y = e.ry - 4;
-    if (e === p && p.squash) { ctx.save(); ctx.translate(X + 8, Y + 20); ctx.scale(1.06, 0.94); drawChar(ctx, -8, -20, pal, e.dir, frameOf(e), false); ctx.restore(); }
-    else drawChar(ctx, X, Y, pal, e.dir, frameOf(e), blinkOn && !e.moving);
+    if (e === p && p.squash) { ctx.save(); ctx.translate(X + 8, Y + 20); ctx.scale(1.06, 0.94); drawPerson(ctx, key, pal, -8, -20, e, false); ctx.restore(); }
+    else drawPerson(ctx, key, pal, X, Y, e, blinkOn && !e.moving);
     if (e.mark || e.emote) {
       const ch = e.emote || '!';
       const bx = X + 8, by = Y - 13 + Math.sin(t / 150) * 0.8;
