@@ -95,7 +95,7 @@ RPG de poche en pixel art 16 bits, façon console portable. On incarne un aspira
 - Diagnostics : 10 jours après le compromis, risque de découverte selon l'état (10 à 70 %) ; renégociation (75 % d'accord), retrait sans pénalité ou surcoût intégré aux travaux.
 - Précommercialisation sur plans dès le compromis : un acquéreur réserve avec 9 à 12 % de remise (6 à 9 % après l'acte). La part réservée améliore le financement (marge minimale −3 points, délai de réponse −30 %, bonus d'acceptation banque et crowdfunding).
 - Mini-jeux de chantier (« Mettre la main à la pâte ») : démolition, raccordements, peinture, tranchée. Chaque séance fait passer 3 jours ; un score ≥ 85 % économise 3 % du lot, < 25 % coûte 1,5 % de reprise.
-- Rendu : ville dessinée en haute définition, personnages vectoriels, ombres et nuages, tilt-shift ; dialogues en surcouche avec portraits illustrés ; décors de négociation et de chantier illustrés.
+- Rendu : ville dessinée en haute définition, personnages vectoriels aux proportions adultes (silhouette d’environ cinq têtes, tenues de ville, visage sobre), ombres et nuages, tilt-shift ; dialogues en surcouche avec portraits illustrés ; décors de négociation et de chantier illustrés.
 
 ## Ressenti
 
