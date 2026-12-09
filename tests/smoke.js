@@ -23,7 +23,7 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
   const hold = async (k, ms) => { await p.keyboard.down(k); await p.waitForTimeout(ms); await p.keyboard.up(k); };
   await hold('ArrowRight', 12 * 140);
   await p.waitForTimeout(300);
-  await p.evaluate(() => { Object.assign(E.player, { x: 17, y: 9, px: 17 * 16, py: 9 * 16 }); });
+  await p.evaluate(() => { Object.assign(E.player, { x: 17, y: 9, rx: 17 * 16, ry: 9 * 16, moving: false }); });
   console.log('position', await p.evaluate(() => [E.player.x, E.player.y]));
   await hold('ArrowUp', 200);
   await p.waitForTimeout(400);

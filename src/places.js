@@ -5,6 +5,7 @@ async function menu(prompt, who, build) {
     const i = await UI.choose(typeof prompt === 'function' ? prompt() : prompt, [...opts, { label: 'Sortir' }], { who });
     if (i < 0 || i === opts.length) return;
     await opts[i].fn();
+    if (opts[i].leave || IV.active) return; // une visite commence : on quitte le menu
   }
 }
 async function pickProp(prompt, filter, note) {
@@ -138,7 +139,9 @@ const PLACES = {
   ]),
 
   brico: () => menu('Brico Sud : matériaux, outillage… et les artisans du coin au comptoir.', null, () => [
-    meetOpt('momo'), meetOpt('jojo'),
+    meetOpt('momo'), meetOpt('jojo'), meetOpt('pinceau'), meetOpt('plombix'),
+    meetOpt('toitures', G.s.rep >= 10, 'Toitures du Littoral : « On ne monte pas sur un toit pour n\'importe qui (réputation 10). »'),
+    { label: 'Consulter l\'annuaire des artisans', fn: panelAnnuaire },
     meetOpt('elecpro', G.s.rep >= 10, "Élec'Pro : « On a déjà trop de chantiers. Revenez quand on parlera de vous en ville (réputation 10). »"),
     meetOpt('batiplus', G.s.rep >= 15, 'Batiplus : « Nous travaillons avec des clients qui ont des références (réputation 15). »'),
     { label: 'Regarder les prix des matériaux', fn: () => UI.say('Le vendeur', "Rafraîchir : ≈ 300 à 350 €/m². Rénovation complète : ≈ 800 à 950 €/m². Remise à neuf lourde : 1 200 €/m² et plus. Et ça augmente chaque trimestre !") },
@@ -306,12 +309,16 @@ async function propDoor(bid) {
   if (ps.status === 'vendu') return UI.say(null, `Ton ancienne opération. Les nouveaux propriétaires ont mis des géraniums au balcon. Marge : ${eur(ps.result.profit)}.`);
   await menu(() => `${p.name} · ${STATUS[ps.status]}${ps.status === 'listed' ? ` · ${eur(ps.ask)}` : ''}`, null, () => {
     const o = [];
+    if (ps.status !== 'listed') o.push({ label: 'Visiter le bien', fn: () => visite(id) });
     if (ps.status === 'listed') {
-      o.push({ label: ps.visited ? 'Revoir les notes de visite' : 'Visiter le bien (1 j)', fn: () => visite(id) });
+      o.push({ label: ps.visited ? 'Visiter à nouveau' : 'Visiter le bien (1 j)', fn: () => visite(id) });
       o.push({ label: 'Négocier avec le vendeur', disabled: !ps.visited || ps.cooldown > G.s.day, why: !ps.visited ? 'Visite d\'abord le bien.' : `Le vendeur ne veut plus te voir avant le ${dateShort(ps.cooldown)}.`, fn: () => nego(id) });
     }
     if (ps.status === 'accord') o.push({ label: 'Rappel', fn: () => UI.say(p.seller.name, `On s'est mis d'accord à ${eur(ps.deal)}. J'attends le compromis chez Maître Tardieu !`) });
     if (ps.status === 'compromis') o.push({ label: 'Où en est-on ?', fn: () => UI.say(null, compromisLabel(id)) });
+    const sid = (ps.c && ps.c.strat) || ps.strat;
+    const st = sid && STRAT(id, sid);
+    if (ps.visited && st && st.lots && st.lots.length && !(ps.o && ps.o.ch)) o.push({ label: 'Demander un devis à un artisan', note: st.label, fn: () => G.requestQuote(id, sid) });
     if (ps.status === 'detenu' && !ps.o.worksDone && !ps.o.ch) o.push({ label: 'Lancer le chantier', fn: () => G.startChantier(id) });
     if (ps.status === 'travaux') {
       o.push({ label: 'Suivi de chantier (1 j)', fn: () => suivi(id) });
@@ -320,22 +327,6 @@ async function propDoor(bid) {
     o.push({ label: 'Ouvrir le dossier et le bilan', fn: () => panelProp(id) });
     return o;
   });
-}
-
-async function visite(id) {
-  const ps = G.s.props[id], p = PDEF(id);
-  if (!ps.visited) {
-    const arts = ['momo', 'jojo', 'batiplus'].filter(a => G.met(a));
-    let devis = false;
-    if (arts.length && p.etat !== 'bon') {
-      const i = await UI.choose('Venir avec un artisan pour chiffrer les travaux ?', [...arts.map(a => ({ label: `Avec ${CONTACTS[a].name}`, note: 'devis précis' })), { label: 'Seul' }]);
-      devis = i >= 0 && i < arts.length;
-    }
-    await G.advance(1);
-    ps.visited = true; ps.devis = devis;
-  }
-  await UI.say(null, `${p.type}. ${p.visite}`);
-  await UI.say(null, `État : ${ETATS[p.etat].label} · DPE ${p.dpe} · zone ${p.zone}${p.abf ? ' (abords de monument historique)' : ''} · vendeur : ${p.seller.name}.${ps.devis ? ' Ton artisan a chiffré les travaux : ton argument « Chiffrage travaux » est renforcé.' : ''}`);
 }
 
 async function nego(id) {
@@ -401,7 +392,7 @@ async function panelAnnonces(bid) {
   });
 }
 
-async function panelProp(id) {
+async function panelProp(id, tab = 'bilan') {
   const ps = G.s.props[id], p = PDEF(id);
   const fins = G.finOptions(id);
   const st = { strat: (ps.c && ps.c.strat) || ps.strat || p.strats[0].id, P: (ps.c && ps.c.P) || ps.deal || ps.ask, fin: 'claire_coinv', agent: 0.04 };
@@ -412,20 +403,23 @@ async function panelProp(id) {
   if (ps.status === 'compromis') info.push(`<p>${esc(compromisLabel(id))}</p>`);
   if (ps.o && ps.o.ch) info.push(`<p>Chantier : ${Math.round(G.chProgress(ps.o) * 100)} % · dépensé ${eur(ps.o.travaux)} / ${eur(ps.o.travauxPrevu)}</p>`);
   if (ps.o) info.push(`<ul class="units">${ps.o.units.map(u => `<li>${esc(u.label)} : ${u.status === 'sold' ? `vendu ${eur(u.sold)}` : u.status === 'compromis' ? `sous compromis à ${eur(u.sold)}` : u.status === 'listed' ? `en vente à ${eur(u.price)}` : `estimé ${eur(u.est * G.s.market)}`}</li>`).join('')}</ul>`);
-  const html = `${info.join('')}
+  const tabs = [['bilan', 'Bilan'], ['plan', 'Plan'], ['travaux', 'Travaux'], ['devis', 'Devis']];
+  const html = `<div class="sim strat"><div class="row"><span class="lab">Stratégie</span><div class="seg" id="strats">${p.strats.map(s => `<button data-f data-s="${s.id}" ${(s.needsPLU && !ps.plu) || (locked && s.id !== st.strat) ? 'disabled' : ''}>${esc(s.label)}${s.needsPLU && !ps.plu ? ' 🔒' : ''}</button>`).join('')}</div></div></div>
+    <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button data-f data-tab="${k}" role="tab">${l}</button>`).join('')}</div>
+    <div data-pane="plan"></div><div data-pane="travaux"></div><div data-pane="devis"></div>
+    <div data-pane="bilan">${info.join('')}
     <div class="sim">
-      <div class="row"><span class="lab">Stratégie</span><div class="seg" id="strats">${p.strats.map(s => `<button data-f data-s="${s.id}" ${(s.needsPLU && !ps.plu) || (locked && s.id !== st.strat) ? 'disabled' : ''}>${esc(s.label)}${s.needsPLU && !ps.plu ? ' 🔒' : ''}</button>`).join('')}</div></div>
       <div class="row"><label class="lab" for="pp">Prix d'achat</label><input id="pp" type="number" step="500" value="${st.P}" ${locked ? 'disabled' : ''}></div>
       <div class="row"><label class="lab" for="pf">Financement</label><select id="pf" data-f>${['claire_coinv', 'claire_pret', 'banque', 'crowd', 'cash'].map(k => `<option value="${k}">${esc(fins[k].label)}</option>`).join('')}</select></div>
       <div id="out"></div>
     </div>
-    ${!locked && ps.status === 'listed' ? '<p class="muted">Astuce : le compte à rebours te donne le prix maximum à ne pas dépasser. Négocie en dessous !</p>' : ''}`;
+    ${!locked && ps.status === 'listed' ? '<p class="muted">Astuce : le compte à rebours te donne le prix maximum à ne pas dépasser. Négocie en dessous !</p>' : ''}</div>`;
   await UI.panel(p.name, html, body => {
     const out = body.querySelector('#out');
     const draw = () => {
       const strat = STRAT(id, st.strat);
       const fin = fins[st.fin];
-      const o = { structure: G.s.structure, fin, market: G.s.market };
+      const o = { structure: G.s.structure, fin, market: G.s.market, opt: G.optFor(id) };
       const b = F.bilan(p, strat, st.P, o);
       const m15 = F.prixMax(p, strat, 0.15, o), m20 = F.prixMax(p, strat, 0.2, o);
       const row = (l, v, cls = '') => `<tr class="${cls}"><td>${l}</td><td class="n">${typeof v === 'number' ? eur(v) : v}</td></tr>`;
@@ -435,7 +429,7 @@ async function panelProp(id) {
         <table class="bil"><tbody>
         ${row('Prix d\'achat', b.P)}
         ${row(`Frais de notaire${G.isPro() ? ' (réduits)' : ' (pleins, sans statut pro)'}`, b.notaire)}
-        ${row('Travaux', b.travaux)}
+        ${row(G.optFor(id).cost ? 'Travaux (dont options)' : 'Travaux', b.travaux)}
         ${b.extras ? row('Frais annexes (architecte, géomètre, compteurs…)', b.extras) : ''}
         ${row('Diagnostics, assurances, divers', b.divers)}
         ${row(`Frais financiers (${Math.round(b.days)} j de portage)`, b.interest + b.finFee)}
@@ -453,12 +447,31 @@ async function panelProp(id) {
         ${strat.urba ? `<p class="muted">Autorisation requise : ${strat.urba === 'DPdiv' ? 'déclaration préalable de division' : 'déclaration préalable'}${p.abf ? ' + avis ABF' : ''}, puis 2 mois de recours des tiers.</p>` : ''}`;
       body.querySelectorAll('#strats button').forEach(bt => bt.classList.toggle('on', bt.dataset.s === st.strat));
     };
-    body.querySelectorAll('#strats button').forEach(bt => bt.addEventListener('click', () => { st.strat = bt.dataset.s; if (!locked) ps.strat = st.strat; draw(); }));
+    const panes = {};
+    body.querySelectorAll('[data-pane]').forEach(d => { panes[d.dataset.pane] = d; });
+    const renderTab = () => {
+      if (tab === 'plan') panes.plan.innerHTML = ps.visited ? planSVG(id) : '<p>Visite le bien pour en dresser le plan.</p>';
+      if (tab === 'travaux') {
+        panes.travaux.innerHTML = worksHTML(id, st.strat, !!ps.o);
+        panes.travaux.querySelectorAll('[data-opt]').forEach(cb => cb.addEventListener('change', () => {
+          ps.opts = ps.opts || {}; ps.opts[cb.dataset.opt] = cb.checked; FX.tick(); draw(); renderTab();
+        }));
+      }
+      if (tab === 'devis') {
+        panes.devis.innerHTML = quotesHTML(id, st.strat);
+        const q = panes.devis.querySelector('[data-q]');
+        if (q) q.addEventListener('click', async () => { await G.requestQuote(id, st.strat); G.save(); renderTab(); });
+      }
+      for (const [k, d] of Object.entries(panes)) d.hidden = k !== tab;
+      body.querySelectorAll('[data-tab]').forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
+    };
+    body.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; FX.tick(); renderTab(); }));
+    body.querySelectorAll('#strats button').forEach(bt => bt.addEventListener('click', () => { st.strat = bt.dataset.s; if (!locked) ps.strat = st.strat; draw(); renderTab(); }));
     const pp = body.querySelector('#pp');
     pp.addEventListener('input', () => { const v = +pp.value; if (v > 0) { st.P = v; draw(); } });
     const pf = body.querySelector('#pf');
     pf.addEventListener('change', () => { st.fin = pf.value; draw(); });
-    draw();
+    draw(); renderTab();
   });
 }
 
@@ -562,14 +575,42 @@ async function panelLexique() {
 }
 
 async function startMenu() {
+  if (IV.active) {
+    const id = IV.active.id;
+    const j = await UI.choose(`Visite : ${PDEF(id).short} · ${IV.found.size}/${IV.active.sc.spots.length} constats`, ['Plan du bien', 'Dossier, travaux et devis', 'Terminer la visite', 'Options']);
+    if (j === 0) await UI.panel('Plan : ' + PDEF(id).short, planSVG(id));
+    if (j === 1) await panelProp(id, 'travaux');
+    if (j === 2) await endVisit();
+    if (j === 3) await panelOptions();
+    return;
+  }
   const opts = [
     ['Objectifs', panelObjectifs], ['Mes biens et bilans', panelOps], ['Réseau', panelReseau], ['Finances', panelFinances],
-    ['Attendre…', waitMenu], ['Journal', panelJournal], ['Lexique MDB', panelLexique],
-    ['Sauvegarder', saveNow],
+    ['Annuaire artisans', panelAnnuaire], ['Attendre…', waitMenu], ['Journal', panelJournal], ['Lexique MDB', panelLexique],
+    ['Options', panelOptions], ['Sauvegarder', saveNow],
     ['Nouvelle partie', async () => { const i = await UI.choose('Effacer la partie en cours et recommencer ?', ['Non', 'Oui, recommencer']); if (i === 1) { G.s.over = true; await Store.del('auto'); location.reload(); } }],
   ];
   const i = await UI.choose(null, opts.map(o => o[0]));
   if (i >= 0) await opts[i][1]();
+}
+
+async function panelOptions() {
+  const P = FX.prefs;
+  const seg = (k, vals) => `<div class="seg">${vals.map(([v, l]) => `<button data-f data-k2="${k}" data-v="${v}" class="${String(P[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  await UI.panel('Options', `<div class="sim">
+    <div class="row"><span class="lab">Vibrations</span>${seg('vib', [[true, 'Oui'], [false, 'Non']])}</div>
+    <div class="row"><span class="lab">Secousses d'écran</span>${seg('shake', [[true, 'Oui'], [false, 'Non']])}</div>
+    <div class="row"><span class="lab">Vitesse du texte</span>${seg('text', [['lent', 'Lente'], ['normal', 'Normale'], ['rapide', 'Rapide']])}</div></div>
+    <p class="muted">Vibrations : téléphones Android (Chrome, Firefox) et manettes de jeu branchées sur ordinateur. L'iPhone ne laisse pas les pages web vibrer : les secousses d'écran prennent le relais.</p>`, body => {
+    body.querySelectorAll('[data-k2]').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.k2, v = b.dataset.v;
+      P[k] = v === 'true' ? true : v === 'false' ? false : v;
+      FX.savePrefs();
+      body.querySelectorAll(`[data-k2="${k}"]`).forEach(x => x.classList.toggle('on', x === b));
+      if (k === 'vib' && P.vib) FX.vib([30, 40, 30], 0.6);
+      if (k === 'shake' && P.shake) FX.shake(3, 250);
+    }));
+  });
 }
 
 // ---------- PNJ ----------
@@ -597,13 +638,14 @@ async function talk(n) {
 // ---------- titre, démarrage ----------
 function startWorld() {
   const s = G.s;
-  Object.assign(E.player, { x: s.pos.x, y: s.pos.y, px: s.pos.x * T, py: s.pos.y * T, dir: s.pos.dir, pal: s.look });
+  E.player.pal = s.look;
+  E.setScene(Town.scene(), s.pos.x, s.pos.y, s.pos.dir, []);
   PALS.me = PALS[s.look];
   spawnTownsfolk();
   E.isBlocked = () => UI.active() || G.busy > 0;
-  E.onDoor = id => G.run(() => (BMAP[id].noEnter || !id.startsWith('p_') && !id.startsWith('s_')) ? (PLACES[id] ? PLACES[id]() : UI.say(null, BMAP[id].name)) : propDoor(id));
-  E.onTalk = n => G.run(() => talk(n));
-  E.onLocation = id => { UI.locEl.textContent = id ? BMAP[id].name : ''; UI.locEl.classList.toggle('on', !!id); };
+  E.onDoor = id => G.run(() => id === 'exit' ? endVisit() : (BMAP[id].noEnter || !id.startsWith('p_') && !id.startsWith('s_')) ? (PLACES[id] ? PLACES[id]() : UI.say(null, BMAP[id].name)) : propDoor(id));
+  E.onTalk = n => G.run(() => n.id === 'seller' ? sellerTalk() : talk(n));
+  E.onLocation = label => { if (UI.locEl.textContent !== label) { UI.locEl.textContent = label; UI.locEl.classList.toggle('on', !!label); } };
   G.hud(); G.refreshSigns();
   document.getElementById('hud').hidden = false;
 }
@@ -674,11 +716,11 @@ const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight
 function press(k) {
   if (UI.handle(k)) return;
   if (!G.s || G.busy) return;
-  if (['up', 'down', 'left', 'right', 'b'].includes(k)) E.held.add(k);
+  if (['up', 'down', 'left', 'right', 'b'].includes(k)) E.press(k);
   if (k === 'a') G.run(async () => E.interact());
   if (k === 'start') G.run(startMenu);
 }
-function release(k) { E.held.delete(k); }
+function release(k) { E.release(k); }
 addEventListener('keydown', e => {
   const tag = e.target.tagName;
   if ((tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') && e.key !== 'Escape') return;
@@ -691,10 +733,32 @@ addEventListener('keydown', e => {
   press(k);
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (k) release(k); });
-addEventListener('blur', () => E.held.clear());
-document.querySelectorAll('[data-k]').forEach(b => {
+addEventListener('blur', () => E.clearInput());
+// croix directionnelle : une seule zone tactile, on peut glisser le pouce d'une direction à l'autre
+(() => {
+  const pad = document.querySelector('.dpad');
+  if (!pad) return;
+  let cur = null;
+  const set = k => {
+    if (k === cur) return;
+    if (cur) { release(cur); pad.querySelector(`[data-k="${cur}"]`).classList.remove('on'); }
+    cur = k;
+    if (k) { press(k); pad.querySelector(`[data-k="${k}"]`).classList.add('on'); FX.tick(); }
+  };
+  const dirAt = e => {
+    const r = pad.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    if (Math.hypot(dx, dy) < r.width * 0.12) return cur;
+    return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  };
+  pad.addEventListener('pointerdown', e => { e.preventDefault(); pad.setPointerCapture(e.pointerId); set(dirAt(e)); });
+  pad.addEventListener('pointermove', e => { if (cur) set(dirAt(e)); });
+  const end = () => set(null);
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); pad.addEventListener('lostpointercapture', end);
+  pad.addEventListener('contextmenu', e => e.preventDefault());
+})();
+document.querySelectorAll('[data-k]:not(.dpad [data-k])').forEach(b => {
   const k = b.dataset.k;
-  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(k); });
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); FX.vib(8, 0.2); press(k); });
   const up = () => release(k);
   b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
 });

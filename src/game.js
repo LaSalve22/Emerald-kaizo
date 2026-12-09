@@ -42,17 +42,17 @@ G.meet = id => { if (!G.met(id)) { G.s.contacts[id] = 1; G.log(`Nouveau contact 
 G.addTrust = (id, n = 1) => { if (G.met(id)) G.s.contacts[id] = Math.min(5, G.s.contacts[id] + n); };
 G.log = t => { G.s.journal.unshift({ d: G.s.day, t }); G.s.journal.length = Math.min(G.s.journal.length, 60); };
 G.pay = (n, why) => { G.s.cash -= n; G.log(`${why} : ${eur(-n)}`); G.hud(); };
-G.earn = (n, why) => { G.s.cash += n; G.log(`${why} : +${eur(n)}`); G.hud(); };
+G.earn = (n, why) => { G.s.cash += n; G.log(`${why} : +${eur(n)}`); G.hud(); FX.money(); E.burst('coin', 14); };
 G.repUp = n => { G.s.rep = Math.max(0, Math.min(100, G.s.rep + n)); };
 G.schedule = (inDays, type, data = {}) => { G.s.timers.push({ day: G.s.day + inDays, type, data }); };
 G.has = (type, f) => G.s.timers.some(t => t.type === type && (!f || f(t.data)));
 G.isPro = () => F.isPro(G.s.structure);
 G.isSoc = () => G.s.structure === 'sas' || G.s.structure === 'holding';
 G.say = (who, t) => UI.say(who, t);
-G.notify = async (t, who) => { G.log(t); await UI.say(who || dateStr(G.s.day), t); };
+G.notify = async (t, who) => { G.log(t); FX.alert(); await UI.say(who || dateStr(G.s.day), t); };
 
 G.run = async fn => {
-  E.held.clear();
+  E.clearInput();
   G.busy++;
   try { await fn(); } catch (e) { console.error(e); UI.toast('Erreur : ' + e.message); }
   finally { G.busy--; G.hud(); G.refreshSigns(); G.save(); }
@@ -60,6 +60,7 @@ G.run = async fn => {
 
 G.hud = () => {
   if (!G.s || !UI.hudEl) return;
+  E.setSeason(seasonOf(dateOf(G.s.day).getMonth()));
   UI.hudEl.innerHTML = `<span>${esc(dateStr(G.s.day))}</span><span class="${G.s.cash < 0 ? 'neg' : ''}">${eur(G.s.cash)}</span>`;
 };
 
@@ -75,7 +76,7 @@ G.refreshSigns = () => {
 
 G.save = () => {
   if (!G.s || G.s.over) return;
-  G.s.pos = { x: E.player.x, y: E.player.y, dir: E.player.dir };
+  G.s.pos = IV.active ? { x: IV.active.town.x, y: IV.active.town.y, dir: 0 } : { x: E.player.x, y: E.player.y, dir: E.player.dir };
   G.s.savedAt = Date.now();
   Store.set('auto', G.s);
 };
@@ -217,7 +218,7 @@ G.claireCap = () => [0, 120000, 250000, 400000, 600000, 1000000][G.trust('claire
 G.bilanFor = (pid, fin, P, sid) => {
   const ps = G.s.props[pid];
   const strat = STRAT(pid, sid || (ps.c && ps.c.strat) || ps.strat || 'revente');
-  return F.bilan(PDEF(pid), strat, P || (ps.c && ps.c.P) || ps.ask, { structure: G.s.structure, fin, market: G.s.market, dejaRealise: G.s.yearProfit[dateOf(G.s.day).getFullYear()] || 0 });
+  return F.bilan(PDEF(pid), strat, P || (ps.c && ps.c.P) || ps.ask, { structure: G.s.structure, fin, market: G.s.market, opt: G.optFor ? G.optFor(pid) : undefined, dejaRealise: G.s.yearProfit[dateOf(G.s.day).getFullYear()] || 0 });
 };
 
 // demande de financement : vérifie les conditions et programme la réponse
@@ -373,14 +374,16 @@ G.acte = async pid => {
   }
   await UI.flash();
   s.cash -= apport;
-  const travaux = Math.round(F.travaux(p, strat) * (1 + ((c.urba && c.urba.prescr) || 0)));
+  const opt = G.optFor(pid);
+  const travaux = Math.round(F.travaux(p, strat) * (1 + ((c.urba && c.urba.prescr) || 0))) + opt.cost;
   const extrasApres = F.extras(strat, 'apres');
   ps.o = {
     acteDay: s.day, P: c.P, fin, financed: b.financed, finFee, notaire: b.notaire, divers: b.divers,
     envelope: b.besoin - c.P - b.notaire - b.divers, travauxPrevu: travaux, travaux: 0, extras: F.extras(strat, 'avant') + extrasApres,
-    units: F.units(strat, 1).map(u => ({ ...u, est: u.v, status: 'none' })), proceeds: 0, agentFees: 0, used: ['tardieu'],
-    worksDone: !(strat.lots && strat.lots.length), prevision: b,
+    units: F.units(strat, 1 + opt.value).map(u => ({ ...u, est: u.v, status: 'none' })), proceeds: 0, agentFees: 0, used: ['tardieu'],
+    worksDone: !(strat.lots && strat.lots.length), prevision: b, opt, optKeys: { ...(ps.opts || {}) },
   };
+  if (ps.o.worksDone && opt.cost) G.spend(ps, opt.cost, 'Home staging et photos'); // pas de chantier : options payées tout de suite
   ps.o.envelope -= extrasApres; // compteurs, garage… payés à l'acte
   if (fin.type.startsWith('claire')) ps.o.used.push('claire');
   if (['banque', 'nadia'].includes(fin.type)) ps.o.used.push('bertrand');
@@ -405,10 +408,10 @@ G.startChantier = async pid => {
     const base = o.travauxPrevu * LOTS[l].share / shareSum;
     const days = Math.max(5, Math.round((strat.days || 30) * LOTS[l].share / shareSum));
     const i = await UI.choose(`Lot « ${LOTS[l].name} » : budget de référence ${eur(base)}, environ ${days} jours. Quel artisan ?`,
-      cands.map(a => { const A = CONTACTS[a].art; const disc = G.trust(a) >= 2 ? 0.95 : 1; return { label: CONTACTS[a].name, note: `${eur(base * A.mult * disc)} · fiabilité ${Math.round(A.fiab * 100)} % · ${Math.round(days / A.speed)} j` }; }));
+      cands.map(a => { const A = CONTACTS[a].art; const q = G.lotPrice(pid, l, a, base); return { label: CONTACTS[a].name, note: `${q.quoted ? 'devis ' : 'sans devis ≈ '}${eur(q.cost)} · fiabilité ${Math.round(A.fiab * 100)} % · ${Math.round(days / A.speed)} j` }; }));
     if (i < 0) return false;
-    const a = cands[i], A = CONTACTS[a].art;
-    plan.push({ key: l, art: a, cost: Math.round(base * A.mult * (G.trust(a) >= 2 ? 0.95 : 1)), dur: Math.round(days / A.speed), prog: 0, absent: 0, started: false });
+    const a = cands[i], A = CONTACTS[a].art, q = G.lotPrice(pid, l, a, base);
+    plan.push({ key: l, art: a, cost: q.cost, quoted: q.quoted, dur: Math.round(days / A.speed), prog: 0, absent: 0, started: false });
   }
   o.ch = { lots: plan, i: 0, superUntil: 0, bonus: 0 };
   ps.status = 'travaux';
@@ -434,7 +437,15 @@ G.chantierDay = async pid => {
   const lot = ch.lots[ch.i];
   const k = s.mode === 'kaizo';
   let ev = 0;
-  if (!lot.started) { lot.started = true; G.spend(ps, lot.cost, `Lot ${LOTS[lot.key].name} (${CONTACTS[lot.art].name})`); }
+  if (!lot.started) {
+    lot.started = true;
+    if (lot.quoted === false && Math.random() < 0.6) {
+      const sup = Math.round(lot.cost * (0.04 + Math.random() * 0.16));
+      lot.cost += sup; ev++;
+      await G.notify(`Pas de devis signé avec ${CONTACTS[lot.art].name} pour « ${p.short} » : il facture en régie, ${eur(sup)} de plus que prévu sur le lot ${LOTS[lot.key].name.toLowerCase()}.`, 'Chantier');
+    }
+    G.spend(ps, lot.cost, `Lot ${LOTS[lot.key].name} (${CONTACTS[lot.art].name})`);
+  }
   const A = CONTACTS[lot.art].art;
   const sup = s.day <= ch.superUntil;
   if (lot.absent > 0) lot.absent--;
@@ -443,7 +454,8 @@ G.chantierDay = async pid => {
     lot.absent = 3 + ((Math.random() * 6) | 0); ev++;
     await G.notify(`${CONTACTS[lot.art].name} ne répond plus au téléphone… Le chantier de « ${p.short} » est à l'arrêt (≈ ${lot.absent} jours). Va le relancer sur place !`, 'Chantier');
   }
-  if (lot.key === 'go' && ['gros', 'renover'].includes(p.etat) && Math.random() < 0.006 * (k ? 2 : 1)) {
+  const missed = (ps.constats && ps.constats.missed) || 0;
+  if (lot.key === 'go' && ['gros', 'renover'].includes(p.etat) && Math.random() < 0.006 * (k ? 2 : 1) * (1 + 0.4 * missed)) {
     const extra = Math.round(lot.cost * (0.05 + Math.random() * 0.06)); ev++;
     G.spend(ps, extra, 'Aléa de chantier');
     await G.notify(`Mauvaise surprise sur « ${p.short} » : ${Math.random() < 0.5 ? "de l'amiante dans les colles de carrelage" : 'une poutre pourrie dans le plancher'}. Surcoût : ${eur(extra)}.`, 'Chantier');
@@ -512,7 +524,7 @@ G.salesDay = async pid => {
   for (let ui = 0; ui < o.units.length; ui++) {
     const u = o.units[ui];
     if (u.status !== 'listed') continue;
-    const p = AGENTS[u.agent].speed * PRICE_LV[u.lv].f * (s.mode === 'kaizo' ? 0.7 : 1) * (o.worksDone ? 1 : 0.6);
+    const p = AGENTS[u.agent].speed * PRICE_LV[u.lv].f * (s.mode === 'kaizo' ? 0.7 : 1) * (o.worksDone ? 1 : 0.6) * ((o.opt && o.opt.speed) || 1);
     if (Math.random() > p) continue;
     ev++;
     const offer = Math.round(u.price * (0.94 + Math.random() * 0.06) / 500) * 500;
@@ -562,6 +574,7 @@ G.settle = async pid => {
   const tf = b.tf;
   const back = o.proceeds - b.tva.net - o.financed - interest - tf - b.share - b.impot + Math.max(0, o.envelope);
   s.cash += back;
+  if (back > 0) { FX.win(); E.burst('coin', 24); }
   s.yearProfit[year] = (s.yearProfit[year] || 0) + b.monProfit;
   s.opsDone++; if (G.isSoc()) s.sasOps++;
   G.repUp(b.profit > 0 ? 10 : -5);
@@ -586,6 +599,7 @@ G.cityDone = async () => {
 G.gameOver = async () => {
   const s = G.s;
   s.over = true;
+  FX.fail();
   await G.say('Crédit d\'Oriane', `Ton découvert atteint ${eur(s.cash)}. La banque clôture ton compte : c'est la faillite.`);
   if (s.mode === 'kaizo') { await Store.del('auto'); await Store.del('manual'); }
   const opts = [];

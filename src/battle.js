@@ -13,6 +13,7 @@ function battleScreen(opp, oppPal, oppBar, me, meBar) {
   el.querySelector('.spr.opp').appendChild(charCanvas(oppPal, 0, 4));
   el.querySelector('.spr.me').appendChild(charCanvas(G.s.look, 1, 4));
   UI.screen.appendChild(el);
+  FX.vib([40, 60, 40], 0.6);
   const bars = el.querySelectorAll('.bar b');
   return {
     el,
@@ -23,7 +24,7 @@ function battleScreen(opp, oppPal, oppBar, me, meBar) {
       bars[1].className = meV < 25 ? 'lo' : meV < 55 ? 'mid' : '';
       if (sub != null) el.querySelector('.sub').textContent = sub;
     },
-    hit(who) { const s = el.querySelector('.spr.' + who); s.classList.remove('hit'); void s.offsetWidth; s.classList.add('hit'); },
+    hit(who) { if (who === 'opp') FX.hit(); else FX.hurt(); const s = el.querySelector('.spr.' + who); s.classList.remove('hit'); void s.offsetWidth; s.classList.add('hit'); },
     close() { el.remove(); },
   };
 }
@@ -35,7 +36,7 @@ Battle.nego = async function (propId) {
   const kaizo = G.s.mode === 'kaizo';
   const boss = !!p.boss;
   const agentId = p.agency === 'port' ? 'sandrine' : p.agency === 'express' ? 'kevin' : null;
-  let res = boss ? 130 : 100, cred = 100, turn = 0, revealed = false;
+  let res = (boss ? 130 : 100) - (ps.rapport ? 8 : 0), cred = 100, turn = 0, revealed = false;
   const maxTurns = boss ? 9 : 7;
   const pp = {};
   const moves = ['ecoute', 'dvf', 'travaux', 'dpe', 'rapide', 'ancrage'];
@@ -44,7 +45,7 @@ Battle.nego = async function (propId) {
   let noLoan = false;
   const ask = ps.ask;
   const floor = Math.round(ask * p.floor * (kaizo ? 1.03 : 1));
-  const resMax = res;
+  const resMax = boss ? 130 : 100;
 
   const scr = battleScreen(p.seller.name, p.seller.pal, 'Résistance', G.s.name, 'Crédibilité');
   const upd = () => scr.set(res / resMax * 100, cred, `Tour ${turn}/${maxTurns} · prix affiché ${eur(ask)}`);
@@ -63,6 +64,7 @@ Battle.nego = async function (propId) {
     const offer = Math.round(ask * (1 - steps[i]) / 500) * 500;
     const eff = effective();
     if (offer >= eff) {
+      FX.win();
       await UI.say(p.seller.name, `${eur(offer)}… C'est d'accord. Topez là !`);
       return { ok: true, price: offer };
     }
@@ -101,7 +103,7 @@ Battle.nego = async function (propId) {
       let dmg = 0, mult = 1, credDelta = 0;
       if (m === 'ecoute') { dmg = 5; credDelta = 15; }
       if (m === 'dvf') dmg = 18;
-      if (m === 'travaux') dmg = ETATS[p.etat].dmg * (ps.devis ? 1.35 : 1);
+      if (m === 'travaux') dmg = ETATS[p.etat].dmg * G.travauxArg(ps);
       if (m === 'dpe') dmg = p.dpe === 'G' ? 24 : p.dpe === 'F' ? 20 : p.dpe === 'E' ? 8 : 0;
       if (m === 'rapide') { dmg = 22; noLoan = true; }
       if (m === 'ancrage') { dmg = 30; credDelta = -25; }
@@ -116,7 +118,7 @@ Battle.nego = async function (propId) {
       if (dmg) scr.hit('opp');
       upd();
       if (m === 'ecoute' && !revealed) { revealed = true; await UI.say(null, `Profil du vendeur : ${prof.label}. ${prof.hint}`); }
-      if (mult > 1.2 && dmg) await UI.say(null, "C'est super efficace !");
+      if (mult > 1.2 && dmg) { FX.hit(true); await UI.say(null, "C'est super efficace !"); }
       else if (mult < 1 || !dmg) await UI.say(null, "Ce n'est pas très efficace…");
       if (m === 'rapide') await UI.say(null, 'Attention : tu t\'engages à acheter sans condition suspensive de prêt. Si ton financement échoue, tu paieras la clause pénale (10 %).');
     }
@@ -137,7 +139,7 @@ function battleLine(m, p, ps) {
   const L = {
     ecoute: "Racontez-moi votre projet. Qu'est-ce qui compte le plus pour vous dans cette vente ?",
     dvf: `Les ventes réelles du quartier (DVF) tournent autour de ${Math.round((p.strats[0].units[0].m2 || 2000) * G.s.market).toLocaleString('fr-FR')} €/m² dans cet état.`,
-    travaux: ps.devis ? "J'ai le devis de mon artisan : voici le détail des travaux, poste par poste." : 'Entre la toiture, l\'électricité et les sols, il y a un gros budget travaux.',
+    travaux: (ps.devis || (ps.quotes && Object.keys(ps.quotes).length)) ? "J'ai le devis de mon artisan : voici le détail des travaux, poste par poste." : 'Entre la toiture, l\'électricité et les sols, il y a un gros budget travaux.',
     dpe: `Avec un DPE ${p.dpe}, ${p.dpe === 'G' ? "il est interdit de relouer depuis 2025" : p.dpe === 'F' ? "l'interdiction de louer arrive en 2028" : "les acheteurs vont négocier"}.`,
     rapide: 'Je signe sous huit jours, sans condition de prêt. Vous êtes tranquille.',
     ancrage: 'Soyons francs : mon prix, c\'est 30 % en dessous.',

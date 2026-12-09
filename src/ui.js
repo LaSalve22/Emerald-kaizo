@@ -41,7 +41,8 @@ UI.say = function (who, text) {
     const start = () => {
       full = pg[i]; n = 0; txt.textContent = ''; el.classList.remove('done');
       clearInterval(timer);
-      timer = setInterval(() => { n += 2; txt.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(timer); el.classList.add('done'); } }, 16);
+      const step = { lent: 1, normal: 2, rapide: 4 }[FX.prefs.text] || 2;
+      timer = setInterval(() => { n += step; txt.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(timer); el.classList.add('done'); } }, 16);
     };
     const adv = () => {
       if (n < full.length) { n = full.length; txt.textContent = full; clearInterval(timer); el.classList.add('done'); return; }

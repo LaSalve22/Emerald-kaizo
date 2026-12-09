@@ -26,6 +26,9 @@ const PALS = {
   jojo: { skin: '#eab68c', hair: '#7a4a2a', shirt: '#7f8c8d', pants: '#5d6d7e', shoes: '#5a3a1a' },
   batiplus: { skin: '#e3b18a', hair: '#333', shirt: '#e67e22', pants: '#1c2833', shoes: '#111' },
   elecpro: { skin: '#f0c9a5', hair: '#2c1a0e', shirt: '#2980b9', pants: '#1c2833', shoes: '#111' },
+  plombix: { skin: '#c98e62', hair: '#3a2a1a', shirt: '#16a085', pants: '#1c2833', shoes: '#111' },
+  pinceau: { skin: '#f3d2b3', hair: '#d4a017', shirt: '#ecf0f1', pants: '#95a5a6', shoes: '#5a3a1a', long: true },
+  toitures: { skin: '#d8a77f', hair: '#666', shirt: '#8e44ad', pants: '#2c3e50', shoes: '#111' },
   hugo: { skin: '#f0c9a5', hair: '#111', shirt: '#2c3e50', pants: '#7f8c8d', shoes: '#c0392b', acc: '#c0392b' },
   massif: { skin: '#e3a98a', hair: '#ddd', shirt: '#1b1b1b', pants: '#1b1b1b', shoes: '#111', acc: '#d4af37' },
   boulangere: { skin: '#f3d2b5', hair: '#a0522d', shirt: '#fdfdfd', pants: '#c0392b', shoes: '#111', long: true },
@@ -50,15 +53,21 @@ const CONTACTS = {
   juliette: { name: 'Juliette Bilan', role: 'Expert-comptable', where: 'compta', pal: 'juliette' },
   cerfa: { name: 'Mme Cerfa', role: "Service de l'urbanisme", where: 'mairie', pal: 'cerfa' },
   momo: { name: 'Momo Rénov', role: "Artisan tous corps d'état", where: 'brico', pal: 'momo',
-    art: { mult: 1, fiab: 0.85, speed: 1, lots: ['go', 'so', 'fin', 'vrd'] } },
+    art: { mult: 1, fiab: 0.85, speed: 1, lots: ['go', 'so', 'fin', 'vrd'], react: 3, note: 'Polyvalent et fiable. Le bon réflexe pour débuter.' } },
   jojo: { name: 'Jojo Bricole', role: 'Artisan pas cher… et insaisissable', where: 'brico', pal: 'jojo',
-    art: { mult: 0.8, fiab: 0.55, speed: 0.85, lots: ['go', 'so', 'fin'] } },
+    art: { mult: 0.8, fiab: 0.55, speed: 0.85, lots: ['go', 'so', 'fin'], react: 6, ghost: 0.4, note: 'Imbattable sur le prix… quand il répond.' } },
   batiplus: { name: 'Batiplus SARL', role: 'Entreprise générale', where: 'brico', pal: 'batiplus',
-    art: { mult: 1.2, fiab: 0.97, speed: 1.15, lots: ['go', 'so', 'fin', 'vrd'] } },
+    art: { mult: 1.2, fiab: 0.97, speed: 1.15, lots: ['go', 'so', 'fin', 'vrd'], react: 4, note: 'Entreprise générale : délais tenus, assurance décennale béton.' } },
   elecpro: { name: "Élec'Pro", role: 'Électricité, plomberie', where: 'brico', pal: 'elecpro',
-    art: { mult: 1.05, fiab: 0.95, speed: 1.2, lots: ['so'] } },
+    art: { mult: 1.05, fiab: 0.95, speed: 1.2, lots: ['so'], react: 2, note: 'Électriciens consciencieux, toujours à l\'heure.' } },
+  plombix: { name: 'Plombix', role: 'Plombier-chauffagiste', where: 'brico', pal: 'plombix',
+    art: { mult: 0.95, fiab: 0.9, speed: 1.05, lots: ['so'], react: 2, note: 'Spécialiste salles de bains et pompes à chaleur (RGE).' } },
+  pinceau: { name: 'Pinceau & Fils', role: 'Peintre, sols, finitions', where: 'brico', pal: 'pinceau',
+    art: { mult: 0.9, fiab: 0.88, speed: 1.1, lots: ['fin'], react: 3, note: 'Finitions soignées à prix doux. Souvent complet au printemps.' } },
+  toitures: { name: 'Toitures du Littoral', role: 'Couvreur, charpente, maçonnerie', where: 'brico', pal: 'toitures',
+    art: { mult: 1.1, fiab: 0.93, speed: 0.95, lots: ['go'], react: 5, note: 'Charpente, toiture, ouvertures de murs porteurs. Sérieux, mais cher.' } },
 };
-const ARTISANS = ['momo', 'jojo', 'batiplus', 'elecpro'];
+const ARTISANS = ['momo', 'jojo', 'batiplus', 'elecpro', 'plombix', 'pinceau', 'toitures'];
 
 const LOTS = {
   go: { name: 'Gros œuvre, démolition', share: 0.4 },

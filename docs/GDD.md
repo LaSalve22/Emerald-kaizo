@@ -77,6 +77,21 @@ RPG de poche en pixel art 16 bits, façon console portable. On incarne un aspira
 - Indice du marché : +0,2 %/mois ± 0,5 % (Normal), −0,6 %/mois ± 0,8 % (Kaizo).
 - Annonces générées : une chance sur deux chaque mois, dans 4 maisons du port.
 
+## Visites, travaux et devis (V1.1)
+
+- **Visite** : on entre dans le bien (vue de dessus). Les points qui brillent sont des constats à examiner avec A : défauts chiffrés par lot (gros œuvre, second œuvre, finitions) ou atouts. Le vendeur est sur place : lui parler révèle son profil et réduit sa résistance de départ en négociation.
+- **Effet des constats** : l'argument « Chiffrage travaux » vaut 0,7 + 0,5 × (constats relevés / total), +0,25 avec un devis. Chaque défaut non relevé augmente de 40 % le risque d'aléa de gros œuvre en chantier.
+- **Plan** : plan coté par pièce (m²), pastilles des constats, parcelle et découpage pour la division parcellaire.
+- **Options** : isolation (−2 classes DPE), fenêtres (−1, +30 % en secteur ABF), chauffage (−1), cuisine (+2 %), home staging (+1,5 %, ventes 30 % plus rapides). Chaque classe de DPE gagnée : +2 % de prix. Options figées à l'acte, intégrées au besoin de financement.
+- **Devis** : demande par lot à un artisan du réseau, réponse sous quelques jours (Jojo répond une fois sur deux…). Prix ferme au lancement du chantier ; sans devis, l'artisan facture en régie (0 à 20 % de plus, 6 fois sur 10).
+- **Artisans** : Momo, Jojo, Batiplus, Élec'Pro, Plombix, Pinceau & Fils, Toitures du Littoral (réputation 10).
+
+## Ressenti
+
+- Déplacements au delta-temps (pas de 175 ms, 105 ms en courant), demi-tour sur place, enchaînement continu, croix tactile glissante, manette de jeu.
+- Ville animée : 4 saisons, eau, bateaux, mouettes, nuages, fumées, fontaine, drapeau, pétales, feuilles, papillons.
+- Vibrations (Android, manettes) et secousses d'écran : collision, porte, coups en négociation, accord, argent, faillite. Réglables dans Options.
+
 ## Suite prévue
 
 - V2 : Verdance (capitale), copropriété, changement de destination, immeuble de rapport, enchères du Grand Hôtel Lumière.

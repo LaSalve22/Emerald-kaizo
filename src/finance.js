@@ -68,17 +68,18 @@ F.bilan = (prop, strat, P, o = {}) => {
   const days = o.days || F.duree(strat);
 
   const notaire = F.notaire(P, structure);
-  const travaux = o.travauxReel != null ? o.travauxReel : F.travaux(prop, strat);
+  const opt = o.opt || { cost: 0, value: 0 }; // options de valorisation (isolation, cuisine…)
+  const travaux = o.travauxReel != null ? o.travauxReel : F.travaux(prop, strat) + opt.cost;
   const extras = o.extrasReel != null ? o.extrasReel : F.extras(strat);
   const divers = F.divers(P);
   // besoin de financement à l'acte : prix, frais, enveloppe travaux et frais engagés après l'achat
-  const besoin = P + notaire + divers + F.travaux(prop, strat) + F.extras(strat, 'apres');
+  const besoin = P + notaire + divers + F.travaux(prop, strat) + opt.cost + F.extras(strat, 'apres');
   const financed = Math.round(besoin * (fin.cover || 0));
   const interest = o.interestReel != null ? o.interestReel : Math.round(financed * (fin.rate || 0) * days / 365);
   const finFee = o.finFeeReel != null ? o.finFeeReel : Math.round(financed * (fin.fee || 0));
   const tf = Math.round(P * 0.01 * days / 365); // taxe foncière + assurance PNO au prorata
 
-  const units = o.units || F.units(strat, market);
+  const units = o.units || F.units(strat, market * (1 + (opt.value || 0)));
   const CA = units.reduce((a, u) => a + u.v, 0);
   const agentFees = o.agentFeesReel != null ? o.agentFeesReel : Math.round(CA * agentRate);
   const tva = F.tva(strat, units, P, travaux);

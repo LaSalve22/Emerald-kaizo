@@ -1,38 +1,56 @@
-// Moteur : carte, tuiles et sprites procéduraux, rendu, déplacements, entrées.
+// Moteur : scènes (ville, intérieurs), tuiles et sprites procéduraux, saisons, animations,
+// déplacements fluides au delta-temps, défilement sub-pixel, particules.
 const T = 16, VW = 240, VH = 160, MW = 48, MH = 40;
 const TILE = { GRASS: 0, ROAD: 1, SAND: 2, WATER: 3, TREE: 4, FLOWER: 5, QUAY: 6, HEDGE: 7 };
 
 const BUILDINGS = [
-  { id: 'home', name: 'Coloc Greenbull (chez toi)', x: 3, y: 5, w: 5, h: 4, door: 2, roof: '#b5523b', icon: 'home' },
+  { id: 'home', name: 'Coloc Greenbull (chez toi)', x: 3, y: 5, w: 5, h: 4, door: 2, roof: '#b5523b', icon: 'home', chimney: true },
   { id: 'greenbull', name: 'Incubateur Greenbull', x: 12, y: 3, w: 10, h: 6, door: 5, roof: '#1f6f5c', style: 'modern', icon: 'gb' },
   { id: 'mairie', name: 'Mairie, service urbanisme', x: 26, y: 3, w: 10, h: 6, door: 5, roof: '#47587a', style: 'mairie', icon: 'mairie' },
-  { id: 'p_pins', name: 'Villa du chemin des Pins', x: 40, y: 5, w: 5, h: 4, door: 2, roof: '#9c4f2e' },
+  { id: 'p_pins', name: 'Villa du chemin des Pins', x: 40, y: 5, w: 5, h: 4, door: 2, roof: '#9c4f2e', chimney: true },
   { id: 'port', name: 'Agence du Port', x: 3, y: 14, w: 6, h: 5, door: 3, roof: '#2a6fb0', icon: 'agence' },
   { id: 'p_studio', name: 'Immeuble rue des Mouettes', x: 12, y: 12, w: 5, h: 7, door: 2, roof: '#7b6d8d', style: 'immeuble' },
   { id: 'cafe', name: 'Café du Commerce', x: 18, y: 14, w: 5, h: 5, door: 2, roof: '#a83232', style: 'store', icon: 'cafe' },
   { id: 'express', name: 'Immo Express', x: 26, y: 14, w: 5, h: 5, door: 2, roof: '#e08a1e', icon: 'agence' },
   { id: 'banque', name: "Crédit d'Oriane", x: 32, y: 13, w: 5, h: 6, door: 2, roof: '#34495e', style: 'banque', icon: 'banque' },
-  { id: 'p_four', name: 'Maison de ville rue du Four', x: 40, y: 13, w: 4, h: 6, door: 1, roof: '#8e5a3c', style: 'immeuble' },
+  { id: 'p_four', name: 'Maison de ville rue du Four', x: 40, y: 13, w: 4, h: 6, door: 1, roof: '#8e5a3c', style: 'immeuble', chimney: true },
   { id: 'notaire', name: 'Étude de Maître Tardieu', x: 3, y: 22, w: 5, h: 6, door: 2, roof: '#5d4037', icon: 'notaire' },
   { id: 'compta', name: 'Cabinet Bilan, expert-comptable', x: 12, y: 23, w: 4, h: 5, door: 1, roof: '#6c3483', icon: 'compta' },
-  { id: 'boulangerie', name: 'Boulangerie Fournil', x: 17, y: 23, w: 5, h: 5, door: 2, roof: '#c98f12', style: 'store', icon: 'pain' },
+  { id: 'boulangerie', name: 'Boulangerie Fournil', x: 17, y: 23, w: 5, h: 5, door: 2, roof: '#c98f12', style: 'store', icon: 'pain', chimney: true },
   { id: 'p_arcades', name: 'Résidence Les Arcades', x: 26, y: 21, w: 7, h: 7, door: 3, roof: '#a0603a', style: 'immeuble' },
   { id: 'brico', name: 'Brico Sud, matériaux et artisans', x: 33, y: 23, w: 4, h: 5, door: 1, roof: '#c0392b', icon: 'brico' },
-  { id: 'p_pons', name: 'Maison Veuve Pons', x: 40, y: 23, w: 5, h: 5, door: 2, roof: '#6b6b5b', style: 'vieille' },
-  { id: 's_a', name: 'Maison du quai Ouest', x: 3, y: 32, w: 5, h: 4, door: 2, roof: '#b0703a' },
+  { id: 'p_pons', name: 'Maison Veuve Pons', x: 40, y: 23, w: 5, h: 5, door: 2, roof: '#6b6b5b', style: 'vieille', chimney: true },
+  { id: 's_a', name: 'Maison du quai Ouest', x: 3, y: 32, w: 5, h: 4, door: 2, roof: '#b0703a', chimney: true },
   { id: 's_b', name: 'Maison des Tamaris', x: 12, y: 32, w: 5, h: 4, door: 2, roof: '#7a8a5a' },
   { id: 'eglise', name: 'Église Saint-Ondin (monument historique)', x: 17, y: 30, w: 6, h: 6, door: 3, roof: '#7d7d7d', style: 'eglise', noEnter: true },
-  { id: 's_c', name: 'Maison de la Marine', x: 26, y: 32, w: 5, h: 4, door: 2, roof: '#9a5a6a' },
+  { id: 's_c', name: 'Maison de la Marine', x: 26, y: 32, w: 5, h: 4, door: 2, roof: '#9a5a6a', chimney: true },
   { id: 'capitainerie', name: 'Capitainerie', x: 32, y: 32, w: 5, h: 4, door: 2, roof: '#2c6e91', noEnter: true },
   { id: 's_d', name: 'Maison du quai Est', x: 40, y: 32, w: 5, h: 4, door: 2, roof: '#6a7a9a' },
 ];
 const BMAP = Object.fromEntries(BUILDINGS.map(b => [b.id, b]));
 
-// ---------- génération de la carte ----------
+// Décor fixe : bancs, lampadaires, fontaine, étal, buissons, boîte aux lettres
+const DECOR = [
+  { t: 'fountain', x: 22, y: 24, w: 2, h: 2 },
+  { t: 'bench', x: 17, y: 21 }, { t: 'bench', x: 20, y: 21 }, { t: 'bench', x: 23, y: 29 },
+  { t: 'lamp', x: 9, y: 10 }, { t: 'lamp', x: 23, y: 10 }, { t: 'lamp', x: 37, y: 10 }, { t: 'lamp', x: 9, y: 21 },
+  { t: 'lamp', x: 25, y: 21 }, { t: 'lamp', x: 37, y: 21 }, { t: 'lamp', x: 9, y: 29 }, { t: 'lamp', x: 39, y: 29 },
+  { t: 'stall', x: 8, y: 30 }, { t: 'mail', x: 8, y: 8 }, { t: 'bush', x: 2, y: 8 }, { t: 'bush', x: 11, y: 8 },
+  { t: 'bush', x: 25, y: 8 }, { t: 'bush', x: 36, y: 8 }, { t: 'bush', x: 2, y: 18 }, { t: 'bush', x: 31, y: 18 },
+  { t: 'crate', x: 37, y: 30 }, { t: 'crate', x: 38, y: 30 },
+];
+
+const SEASONS = {
+  hiver: { grass: ['#86b07a', '#77a06a', '#97bf8a'], tree: ['#2c5e3a', '#3a7347', '#5b8f64'], flower: ['#ffffff', '#cfd9ff', '#e8e8ff'], road: '#c9b998', part: 'mist', sky: 'rgba(190,210,235,.10)' },
+  printemps: { grass: ['#74c552', '#62b141', '#8fd86c'], tree: ['#37973b', '#4db14a', '#86d872'], flower: ['#ff7eb6', '#ffd23f', '#ffffff', '#b48cff'], road: '#d2bb8e', part: 'petal', sky: 'rgba(255,236,250,.06)' },
+  ete: { grass: ['#8cc54c', '#78b03d', '#a6d663'], tree: ['#2e8933', '#3fa13c', '#70c45c'], flower: ['#ff5a4e', '#ffd23f', '#ff9f1c', '#ffffff'], road: '#d9c08f', part: 'butterfly', sky: 'rgba(255,214,140,.08)' },
+  automne: { grass: ['#a2b453', '#8c9f44', '#b9c766'], tree: ['#c4622d', '#e08a2e', '#f2b84b'], flower: ['#e07a2e', '#c9a227', '#a8452a'], road: '#cdb48a', part: 'leaf', sky: 'rgba(255,170,90,.08)' },
+};
+const seasonOf = month => [11, 0, 1].includes(month) ? 'hiver' : month <= 4 ? 'printemps' : month <= 7 ? 'ete' : 'automne';
+
+// ---------- carte de la ville ----------
 function rnd(seed) { let s = seed; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648; }
-const MAP = [];
-const SOLID = [];
-const DOORS = {};
+const MAP = [], SOLID = [], DOORS = {}, TREES = [];
 (function buildMap() {
   const r = rnd(7);
   for (let y = 0; y < MH; y++) { MAP.push(new Array(MW).fill(TILE.GRASS)); SOLID.push(new Array(MW).fill(false)); }
@@ -42,72 +60,92 @@ const DOORS = {};
   for (let x = 0; x < MW; x++) { set(x, 36, TILE.QUAY); set(x, 37, TILE.SAND); set(x, 38, TILE.WATER); set(x, 39, TILE.WATER); }
   for (let y = 0; y < 36; y++) for (const x of [0, 1, 46, 47]) set(x, y, TILE.TREE);
   for (let x = 0; x < MW; x++) { set(x, 0, TILE.TREE); set(x, 1, TILE.TREE); }
-  const occupied = (x, y) => BUILDINGS.some(b => x >= b.x - 1 && x <= b.x + b.w && y >= b.y - 1 && y <= b.y + b.h);
+  const inDecor = (x, y) => DECOR.some(d => x >= d.x - 1 && x <= d.x + (d.w || 1) && y >= d.y - 1 && y <= d.y + (d.h || 1));
+  const occupied = (x, y) => BUILDINGS.some(b => x >= b.x - 1 && x <= b.x + b.w && y >= b.y - 1 && y <= b.y + b.h) || inDecor(x, y);
   for (let y = 2; y < 36; y++) for (let x = 2; x < 46; x++) {
     if (MAP[y][x] !== TILE.GRASS || occupied(x, y)) continue;
     const nearRoad = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => MAP[y + dy] && MAP[y + dy][x + dx] === TILE.ROAD);
     const v = r();
     if (!nearRoad && v < 0.1) set(x, y, TILE.TREE);
-    else if (v > 0.9) set(x, y, TILE.FLOWER);
+    else if (v > 0.88) set(x, y, TILE.FLOWER);
   }
-  // jardin de la villa des Pins
-  for (let x = 39; x <= 45; x++) { set(x, 2, TILE.FLOWER); }
+  for (let x = 39; x <= 45; x++) set(x, 2, TILE.FLOWER);
   for (const [x, y] of [[39, 3], [45, 3], [39, 6], [45, 6]]) set(x, y, TILE.TREE);
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
     const t = MAP[y][x];
     SOLID[y][x] = t === TILE.TREE || t === TILE.WATER || t === TILE.HEDGE;
+    if (t === TILE.TREE) TREES.push([x, y]);
   }
   for (const b of BUILDINGS) {
     for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) SOLID[y][x] = true;
     DOORS[(b.x + b.door) + ',' + (b.y + b.h - 1)] = b.id;
   }
+  for (const d of DECOR) for (let y = d.y; y < d.y + (d.h || 1); y++) for (let x = d.x; x < d.x + (d.w || 1); x++) SOLID[y][x] = true;
 })();
 
-// ---------- dessin ----------
+// ---------- dessin de base ----------
 function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16);
-  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
   const f = v => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)));
   return '#' + [f(r), f(g), f(b)].map(v => v.toString(16).padStart(2, '0')).join('');
 }
 function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
 
-function drawTile(c, t, X, Y, x, y, frame) {
+function drawGround(c, t, X, Y, x, y, S) {
   const r = rnd(x * 97 + y * 31 + 3);
-  if (t === TILE.WATER) {
-    px(c, X, Y, T, T, '#3d8fd1');
-    const o = (frame + x * 3 + y) % 8;
-    px(c, X + o, Y + 4, 5, 1, '#8cc8f0'); px(c, X + ((o + 7) % 12), Y + 11, 4, 1, '#8cc8f0');
-    return;
-  }
   if (t === TILE.ROAD) {
-    px(c, X, Y, T, T, '#cdb68c');
-    c.fillStyle = '#b99f73';
-    for (let i = 0; i < 4; i++) c.fillRect(X + ((i * 5 + (y % 2) * 3) % 16), Y + i * 4, 1, 3);
-    px(c, X, Y + 7, T, 1, '#bfa77d');
+    px(c, X, Y, T, T, S.road);
+    for (let i = 0; i < 7; i++) { const a = r() * 14 | 0, b = r() * 14 | 0; px(c, X + a, Y + b, 3, 2, shade(S.road, -0.08)); px(c, X + a, Y + b, 3, 1, shade(S.road, 0.08)); }
+    const up = MAP[y - 1] && MAP[y - 1][x] !== TILE.ROAD && MAP[y - 1][x] !== TILE.QUAY, dn = MAP[y + 1] && MAP[y + 1][x] !== TILE.ROAD && MAP[y + 1][x] !== TILE.QUAY;
+    const lf = MAP[y][x - 1] !== undefined && MAP[y][x - 1] !== TILE.ROAD, rt = MAP[y][x + 1] !== undefined && MAP[y][x + 1] !== TILE.ROAD;
+    if (up) px(c, X, Y, T, 1, shade(S.road, -0.25));
+    if (dn) px(c, X, Y + 15, T, 1, shade(S.road, -0.25));
+    if (lf) px(c, X, Y, 1, T, shade(S.road, -0.25));
+    if (rt) px(c, X + 15, Y, 1, T, shade(S.road, -0.25));
     return;
   }
-  if (t === TILE.SAND) { px(c, X, Y, T, T, '#ead9a0'); for (let i = 0; i < 5; i++) px(c, X + (r() * 15 | 0), Y + (r() * 15 | 0), 1, 1, '#d4bf80'); return; }
-  if (t === TILE.QUAY) { px(c, X, Y, T, T, '#a9a9a2'); px(c, X, Y, T, 1, '#c9c9c2'); px(c, X + (y % 2 ? 4 : 11), Y, 1, T, '#8f8f88'); px(c, X, Y + 8, T, 1, '#8f8f88'); return; }
-  // herbe
-  px(c, X, Y, T, T, '#6cbd4d');
-  for (let i = 0; i < 6; i++) { const a = r() * 14 | 0, b = r() * 14 | 0; px(c, X + a, Y + b, 1, 2, '#58a63c'); }
+  if (t === TILE.SAND) {
+    px(c, X, Y, T, T, '#ecd9a2');
+    for (let i = 0; i < 6; i++) px(c, X + (r() * 15 | 0), Y + (r() * 15 | 0), 1, 1, '#d2bb7c');
+    if (r() < 0.25) { px(c, X + 6, Y + 7, 3, 2, '#f6efe4'); px(c, X + 7, Y + 6, 1, 1, '#f6efe4'); }
+    return;
+  }
+  if (t === TILE.QUAY) {
+    px(c, X, Y, T, T, '#a9a8a0'); px(c, X, Y, T, 1, '#cbcac2');
+    px(c, X + (y % 2 ? 4 : 11), Y, 1, 8, '#8d8c84'); px(c, X + (y % 2 ? 11 : 4), Y + 8, 1, 8, '#8d8c84'); px(c, X, Y + 8, T, 1, '#8d8c84');
+    if (x % 6 === 3) { px(c, X + 6, Y + 3, 4, 5, '#5a5a58'); px(c, X + 6, Y + 3, 4, 1, '#77776f'); }
+    return;
+  }
+  if (t === TILE.WATER) { px(c, X, Y, T, T, '#3d8fd1'); return; }
+  // herbe en damier doux, touffes et cailloux
+  const g = S.grass;
+  px(c, X, Y, T, T, (x + y) % 2 ? g[0] : shade(g[0], 0.03));
+  for (let i = 0; i < 5; i++) { const a = r() * 13 | 0, b = r() * 13 | 0; px(c, X + a, Y + b + 1, 1, 2, g[1]); px(c, X + a + 2, Y + b, 1, 3, g[1]); px(c, X + a + 1, Y + b, 1, 1, g[2]); }
+  if (r() < 0.15) px(c, X + (r() * 13 | 0), Y + (r() * 13 | 0), 2, 1, '#b7b09a');
   if (t === TILE.FLOWER) {
-    const cols = ['#f25c54', '#f7d154', '#ffffff', '#c06cf0'];
-    for (let i = 0; i < 3; i++) { const a = 2 + (r() * 11 | 0), b = 2 + (r() * 11 | 0); px(c, X + a, Y + b, 2, 2, cols[(r() * 4) | 0]); px(c, X + a, Y + b + 2, 1, 1, '#3f8a2b'); }
+    for (let i = 0; i < 4; i++) {
+      const a = 2 + (r() * 11 | 0), b = 2 + (r() * 11 | 0), col = S.flower[(r() * S.flower.length) | 0];
+      px(c, X + a, Y + b + 2, 1, 2, '#3f8a2b'); px(c, X + a - 1, Y + b, 3, 1, col); px(c, X + a, Y + b - 1, 1, 3, col); px(c, X + a, Y + b, 1, 1, '#fff3b0');
+    }
   }
-  if (t === TILE.TREE) {
-    px(c, X + 6, Y + 10, 4, 5, '#7a4b28');
-    c.fillStyle = '#2f7d32'; c.beginPath(); c.arc(X + 8, Y + 7, 7, 0, 7); c.fill();
-    c.fillStyle = '#3f9a3c'; c.beginPath(); c.arc(X + 7, Y + 6, 5, 0, 7); c.fill();
-    px(c, X + 5, Y + 3, 2, 2, '#62b85a');
-    px(c, X + 3, Y + 14, 10, 1, 'rgba(0,0,0,.18)');
-  }
+}
+
+function drawTree(c, X, Y, S, sway, seed) {
+  const tr = S.tree;
+  px(c, X + 3, Y + 13, 11, 3, 'rgba(0,0,0,.2)');
+  px(c, X + 6, Y + 9, 4, 6, '#6e4423'); px(c, X + 6, Y + 9, 1, 6, '#8a5a30');
+  const o = sway;
+  c.fillStyle = shade(tr[0], -0.15); c.beginPath(); c.arc(X + 8 + o, Y + 7, 7.5, 0, 7); c.fill();
+  c.fillStyle = tr[0]; c.beginPath(); c.arc(X + 8 + o, Y + 6.5, 6.8, 0, 7); c.fill();
+  c.fillStyle = tr[1]; c.beginPath(); c.arc(X + 7 + o, Y + 5.5, 4.8, 0, 7); c.fill();
+  c.fillStyle = tr[2]; c.beginPath(); c.arc(X + 6 + o, Y + 4, 2.4, 0, 7); c.fill();
+  if (seed % 5 === 0) { px(c, X + 10 + o, Y + 6, 2, 2, '#e8404a'); px(c, X + 5 + o, Y + 8, 2, 2, '#e8404a'); }
 }
 
 const ICONS = {
   home: (c, x, y) => { px(c, x + 2, y + 4, 8, 5, '#fff'); px(c, x + 1, y + 3, 10, 1, '#fff'); px(c, x + 3, y + 2, 6, 1, '#fff'); px(c, x + 5, y + 6, 2, 3, '#b5523b'); },
-  gb: (c, x, y) => { px(c, x + 1, y + 2, 2, 2, '#f2c94c'); px(c, x + 9, y + 2, 2, 2, '#f2c94c'); px(c, x + 3, y + 3, 6, 5, '#f2c94c'); px(c, x + 4, y + 8, 4, 1, '#f2c94c'); },
+  gb: (c, x, y) => { px(c, x + 1, y + 2, 2, 2, '#f2c94c'); px(c, x + 9, y + 2, 2, 2, '#f2c94c'); px(c, x + 3, y + 3, 6, 5, '#f2c94c'); px(c, x + 4, y + 8, 4, 1, '#f2c94c'); px(c, x + 4, y + 4, 1, 1, '#174f42'); px(c, x + 7, y + 4, 1, 1, '#174f42'); },
   mairie: (c, x, y) => { px(c, x + 2, y + 2, 3, 6, '#2b4ea2'); px(c, x + 5, y + 2, 3, 6, '#fff'); px(c, x + 8, y + 2, 3, 6, '#d63a3a'); },
   agence: (c, x, y) => { px(c, x + 3, y + 1, 1, 9, '#fff'); px(c, x + 4, y + 2, 6, 4, '#fff'); px(c, x + 5, y + 3, 4, 2, '#d63a3a'); },
   cafe: (c, x, y) => { px(c, x + 2, y + 3, 6, 5, '#fff'); px(c, x + 8, y + 4, 2, 2, '#fff'); px(c, x + 3, y + 8, 5, 1, '#fff'); },
@@ -122,19 +160,24 @@ function drawBuilding(c, b) {
   const X = b.x * T, Y = b.y * T, W = b.w * T, H = b.h * T;
   const wallRows = b.style === 'immeuble' ? b.h - 1 : b.style === 'eglise' ? 3 : 2;
   const roofH = H - wallRows * T;
-  const wall = b.style === 'modern' ? '#a6d6df' : b.style === 'vieille' ? '#d8cbb0' : b.style === 'mairie' ? '#efe4cc' : '#f3e7cb';
-  // ombre portée
-  px(c, X + 3, Y + H - 2, W, 3, 'rgba(0,0,0,.2)');
-  // toit
+  const wall = b.style === 'modern' ? '#a6d6df' : b.style === 'vieille' ? '#d8cbb0' : b.style === 'mairie' ? '#efe4cc' : '#f5e9ce';
+  px(c, X + 4, Y + H - 1, W, 4, 'rgba(0,0,0,.22)');
+  // toit : tuiles en quinconce, faîtage éclairé, avant-toit sombre
   px(c, X, Y, W, roofH, b.roof);
-  for (let yy = 3; yy < roofH; yy += 4) px(c, X, Y + yy, W, 1, shade(b.roof, -0.18));
-  px(c, X, Y, W, 2, shade(b.roof, 0.25));
-  px(c, X - 1, Y + roofH - 2, W + 2, 2, shade(b.roof, -0.35));
-  if (b.style === 'vieille') for (let i = 0; i < 6; i++) px(c, X + 4 + i * 11 % (W - 6), Y + 4 + (i * 7) % (roofH - 6), 3, 2, '#55554a');
-  // murs
+  for (let yy = 2; yy < roofH - 2; yy += 4) {
+    px(c, X, Y + yy + 3, W, 1, shade(b.roof, -0.2));
+    for (let xx = (yy / 4) % 2 ? 0 : 4; xx < W; xx += 8) px(c, X + xx, Y + yy, 1, 3, shade(b.roof, -0.12));
+  }
+  px(c, X, Y, W, 2, shade(b.roof, 0.3)); px(c, X, Y + 2, W, 1, shade(b.roof, 0.12));
+  px(c, X - 1, Y + roofH - 2, W + 2, 2, shade(b.roof, -0.38));
+  px(c, X, Y, 2, roofH, shade(b.roof, 0.08)); px(c, X + W - 2, Y, 2, roofH, shade(b.roof, -0.2));
+  if (b.style === 'vieille') for (let i = 0; i < 7; i++) px(c, X + 4 + (i * 11) % (W - 6), Y + 4 + (i * 7) % Math.max(4, roofH - 6), 3, 2, '#55554a');
+  if (b.chimney) { const cx = X + W - 22; px(c, cx, Y - 6, 7, 10, '#8a5040'); px(c, cx - 1, Y - 7, 9, 2, '#5e3328'); px(c, cx + 1, Y - 5, 2, 8, '#a8644f'); }
+  // façade
   px(c, X, Y + roofH, W, H - roofH, wall);
-  px(c, X, Y + roofH, W, 1, shade(wall, -0.2));
-  px(c, X, Y + H - 2, W, 2, shade(wall, -0.25));
+  for (let yy = Y + roofH + 3; yy < Y + H - 2; yy += 5) px(c, X, yy, W, 1, shade(wall, -0.04));
+  px(c, X, Y + roofH, W, 1, shade(wall, -0.25));
+  px(c, X, Y + H - 3, W, 3, shade(wall, -0.3));
   const doorX = X + b.door * T, doorY = Y + H - T;
   for (let row = 0; row < wallRows; row++) {
     const wy = Y + roofH + row * T;
@@ -142,21 +185,24 @@ function drawBuilding(c, b) {
       const wx = X + col * T;
       if (col === b.door && row === wallRows - 1) continue;
       if (col === b.door && row === wallRows - 2 && b.icon) continue;
-      if (b.style === 'modern') { px(c, wx + 1, wy + 2, 14, 12, '#5fa8c4'); px(c, wx + 2, wy + 3, 4, 10, '#8fd0e6'); px(c, wx + 8, wy + 2, 1, 12, '#3d7f97'); continue; }
-      if (b.style === 'eglise') { if (col % 2 === 1) { px(c, wx + 5, wy + 2, 6, 11, '#5a5a6a'); px(c, wx + 6, wy + 3, 4, 4, '#c94f4f'); px(c, wx + 6, wy + 7, 4, 4, '#4f7fc9'); } continue; }
-      px(c, wx + 3, wy + 3, 10, 9, '#5a4a3a');
-      px(c, wx + 4, wy + 4, 8, 7, b.style === 'vieille' ? '#7d8a8f' : '#9fd1ea');
-      px(c, wx + 4, wy + 4, 3, 3, '#d6eef9');
-      px(c, wx + 7, wy + 4, 1, 7, '#5a4a3a');
-      if (b.style === 'vieille') { px(c, wx + 2, wy + 3, 1, 9, '#6b8e5a'); px(c, wx + 13, wy + 3, 1, 9, '#6b8e5a'); }
+      if (b.style === 'modern') { px(c, wx + 1, wy + 2, 14, 12, '#4d97b4'); px(c, wx + 2, wy + 3, 5, 10, '#8fd0e6'); px(c, wx + 3, wy + 4, 2, 4, '#d4f1fb'); px(c, wx + 8, wy + 2, 1, 12, '#3d7f97'); continue; }
+      if (b.style === 'eglise') { if (col % 2 === 1) { px(c, wx + 4, wy + 1, 8, 13, '#5a5a6a'); c.fillStyle = '#5a5a6a'; c.beginPath(); c.arc(wx + 8, wy + 3, 4, 0, 7); c.fill(); px(c, wx + 5, wy + 3, 3, 5, '#c94f4f'); px(c, wx + 8, wy + 3, 3, 5, '#e3b23c'); px(c, wx + 5, wy + 8, 3, 5, '#4f7fc9'); px(c, wx + 8, wy + 8, 3, 5, '#5fae5f'); } continue; }
+      px(c, wx + 3, wy + 2, 10, 11, '#4e3e30');
+      px(c, wx + 4, wy + 3, 8, 9, b.style === 'vieille' ? '#7d8a8f' : '#8fc7e6');
+      px(c, wx + 4, wy + 3, 3, 4, '#dff2fc'); px(c, wx + 9, wy + 8, 2, 2, '#b6def2');
+      px(c, wx + 7, wy + 3, 1, 9, '#4e3e30'); px(c, wx + 4, wy + 7, 8, 1, '#4e3e30');
+      px(c, wx + 2, wy + 13, 12, 2, shade(wall, -0.35));
+      if (b.style === 'vieille') { px(c, wx + 1, wy + 2, 2, 11, '#6b8e5a'); px(c, wx + 13, wy + 2, 2, 11, '#6b8e5a'); }
+      else if (row === wallRows - 1 && (col + b.x) % 3 === 0) { px(c, wx + 3, wy + 13, 10, 2, '#7a4a2a'); px(c, wx + 4, wy + 12, 2, 1, '#e8404a'); px(c, wx + 8, wy + 12, 2, 1, '#f2c94c'); px(c, wx + 11, wy + 12, 1, 1, '#e8404a'); }
     }
   }
-  if (b.style === 'store') { for (let i = 0; i < b.w * 4; i++) px(c, X + i * 4, Y + roofH, 4, 5, i % 2 ? '#fff' : b.roof); }
+  if (b.style === 'store') { for (let i = 0; i < b.w * 4; i++) { px(c, X + i * 4, Y + roofH, 4, 5, i % 2 ? '#fff' : b.roof); px(c, X + i * 4, Y + roofH + 5, 4, 1, i % 2 ? '#ddd' : shade(b.roof, -0.3)); } }
   // porte
-  px(c, doorX + 3, doorY + 2, 10, 14, '#4a2f1d');
-  px(c, doorX + 4, doorY + 3, 8, 13, b.style === 'modern' ? '#2f7f6a' : '#7b4a2a');
+  px(c, doorX + 2, doorY + 1, 12, 15, '#3d2617');
+  px(c, doorX + 3, doorY + 2, 10, 14, b.style === 'modern' ? '#2f7f6a' : '#7b4a2a');
+  px(c, doorX + 4, doorY + 3, 3, 5, b.style === 'modern' ? '#8fd0e6' : '#94603a'); px(c, doorX + 9, doorY + 3, 3, 5, b.style === 'modern' ? '#8fd0e6' : '#94603a');
   px(c, doorX + 10, doorY + 9, 1, 2, '#f2c94c');
-  px(c, doorX + 2, doorY + 15, 12, 1, '#8a8a82');
+  px(c, doorX + 1, doorY + 15, 14, 1, '#8a8a82');
   if (b.icon) {
     const sx = doorX + 2, sy = doorY - T + 3;
     px(c, sx - 1, sy - 1, 14, 12, '#2a2a2a');
@@ -164,180 +210,436 @@ function drawBuilding(c, b) {
     ICONS[b.icon](c, sx, sy);
   }
   if (b.style === 'mairie') {
-    px(c, X + W / 2 - 1, Y - 12, 1, 14, '#555');
-    px(c, X + W / 2, Y - 12, 4, 5, '#2b4ea2'); px(c, X + W / 2 + 4, Y - 12, 4, 5, '#fff'); px(c, X + W / 2 + 8, Y - 12, 4, 5, '#d63a3a');
+    px(c, X + W / 2 - 1, Y - 14, 1, 16, '#555');
     c.fillStyle = '#fff'; c.beginPath(); c.arc(X + W / 2, Y + 14, 6, 0, 7); c.fill();
     px(c, X + W / 2, Y + 10, 1, 4, '#333'); px(c, X + W / 2, Y + 14, 3, 1, '#333');
   }
   if (b.style === 'eglise') {
     const cx = X + W / 2;
-    c.fillStyle = '#6a6a6a'; c.beginPath(); c.moveTo(cx - 10, Y + 6); c.lineTo(cx, Y - 26); c.lineTo(cx + 10, Y + 6); c.fill();
-    px(c, cx - 1, Y - 34, 2, 9, '#d4af37'); px(c, cx - 4, Y - 31, 8, 2, '#d4af37');
+    c.fillStyle = '#6a6a6a'; c.beginPath(); c.moveTo(cx - 11, Y + 6); c.lineTo(cx, Y - 28); c.lineTo(cx + 11, Y + 6); c.fill();
+    c.fillStyle = '#868686'; c.beginPath(); c.moveTo(cx - 11, Y + 6); c.lineTo(cx, Y - 28); c.lineTo(cx - 2, Y + 6); c.fill();
+    px(c, cx - 1, Y - 36, 2, 9, '#d4af37'); px(c, cx - 4, Y - 33, 8, 2, '#d4af37');
   }
-  if (b.style === 'modern') { px(c, X + 4, Y + 4, W - 8, 8, '#174f42'); px(c, X + 8, Y + 6, 60, 4, '#f2c94c'); }
+  if (b.style === 'modern') { px(c, X + 4, Y + 4, W - 8, 10, '#174f42'); px(c, X + 8, Y + 7, 66, 4, '#f2c94c'); px(c, X + 8, Y + 6, 66, 1, '#ffe08a'); }
 }
 
-function drawSign(c, b) { // panneau « À VENDRE »
+function drawDecor(c, d, S) {
+  const X = d.x * T, Y = d.y * T;
+  if (d.t === 'fountain') {
+    px(c, X + 1, Y + 26, 30, 5, 'rgba(0,0,0,.2)');
+    c.fillStyle = '#a7a7a0'; c.beginPath(); c.ellipse(X + 16, Y + 18, 15, 11, 0, 0, 7); c.fill();
+    c.fillStyle = '#c9c9c2'; c.beginPath(); c.ellipse(X + 16, Y + 16, 15, 10, 0, 0, 7); c.fill();
+    c.fillStyle = '#4fa3d9'; c.beginPath(); c.ellipse(X + 16, Y + 16, 12, 7.5, 0, 0, 7); c.fill();
+    px(c, X + 14, Y + 6, 4, 10, '#b5b5ad'); px(c, X + 12, Y + 5, 8, 2, '#d0d0c8');
+  }
+  if (d.t === 'bench') { px(c, X + 1, Y + 6, 14, 3, '#8a5a30'); px(c, X + 1, Y + 3, 14, 2, '#a8703e'); px(c, X + 2, Y + 9, 2, 4, '#3a3a3a'); px(c, X + 12, Y + 9, 2, 4, '#3a3a3a'); px(c, X + 1, Y + 13, 14, 2, 'rgba(0,0,0,.15)'); }
+  if (d.t === 'lamp') { px(c, X + 7, Y + 2, 2, 13, '#2f3438'); px(c, X + 5, Y, 6, 4, '#2f3438'); px(c, X + 6, Y + 1, 4, 2, '#ffe9a6'); px(c, X + 5, Y + 14, 6, 2, '#2f3438'); px(c, X + 4, Y + 15, 9, 1, 'rgba(0,0,0,.2)'); }
+  if (d.t === 'stall') { px(c, X, Y + 5, 16, 9, '#8a5a30'); for (let i = 0; i < 4; i++) px(c, X + i * 4, Y, 4, 5, i % 2 ? '#fff' : '#2a6fb0'); px(c, X + 2, Y + 6, 3, 3, '#e8404a'); px(c, X + 6, Y + 6, 3, 3, '#f2c94c'); px(c, X + 10, Y + 6, 3, 3, '#6fbf4a'); }
+  if (d.t === 'mail') { px(c, X + 6, Y + 6, 2, 9, '#555'); px(c, X + 3, Y + 2, 8, 5, '#f2c94c'); px(c, X + 4, Y + 3, 6, 1, '#3a3a3a'); }
+  if (d.t === 'bush') { c.fillStyle = shade(S.tree[0], -0.1); c.beginPath(); c.arc(X + 8, Y + 9, 6.5, 0, 7); c.fill(); c.fillStyle = S.tree[1]; c.beginPath(); c.arc(X + 7, Y + 8, 4.5, 0, 7); c.fill(); px(c, X + 5, Y + 5, 2, 2, S.tree[2]); }
+  if (d.t === 'crate') { px(c, X + 2, Y + 3, 12, 11, '#a8703e'); px(c, X + 2, Y + 3, 12, 1, '#c8915a'); px(c, X + 2, Y + 8, 12, 1, '#7a4a2a'); px(c, X + 7, Y + 3, 1, 11, '#7a4a2a'); }
+}
+
+function drawSign(c, b, t) {
   const X = (b.x + b.door - 1) * T + 2, Y = (b.y + b.h - 1) * T + 1;
+  const w = Math.round(Math.sin(t / 300) * 0.6);
   px(c, X + 5, Y + 6, 2, 9, '#6b4a2a');
-  px(c, X, Y, 12, 8, '#fff'); px(c, X, Y, 12, 8, '#d63a3a'); px(c, X + 1, Y + 1, 10, 6, '#fff');
-  px(c, X + 2, Y + 2, 8, 1, '#d63a3a'); px(c, X + 2, Y + 4, 6, 1, '#d63a3a');
+  px(c, X + w, Y, 12, 8, '#d63a3a'); px(c, X + 1 + w, Y + 1, 10, 6, '#fff');
+  px(c, X + 2 + w, Y + 2, 8, 1, '#d63a3a'); px(c, X + 2 + w, Y + 4, 6, 1, '#d63a3a');
 }
 
-// Personnage 16×16 : pal = palette, dir = 0 bas 1 haut 2 gauche 3 droite, step = 0/1
-function drawChar(c, X, Y, pal, dir, step) {
-  const o = 'rgba(20,16,24,.9)';
-  const legOff = step ? 1 : 0;
-  px(c, X + 3, Y + 14, 10, 2, 'rgba(0,0,0,.22)');
-  // contour
-  px(c, X + 3, Y, 10, 8, o); px(c, X + 2, Y + 7, 12, 6, o); px(c, X + 4, Y + 12, 8, 3, o);
+// ---------- personnages (16×20) ----------
+// dir : 0 bas, 1 haut, 2 gauche, 3 droite · frame : 0 repos, 1 pas gauche, 2 pas droit
+function drawChar(c, X, Y, pal, dir, frame, blink) {
+  const o = '#1b1620';
+  const bob = frame ? -1 : 0;
+  const sk = pal.skin, hr = pal.hair, sh = pal.shirt, pa = pal.pants;
+  c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(X + 8, Y + 18.5, 5, 1.6, 0, 0, 7); c.fill();
+  const yb = Y + bob;
   // jambes
   if (dir < 2) {
-    px(c, X + 5, Y + 11, 2, 3 - (step ? 1 : 0), pal.pants); px(c, X + 9, Y + 11, 2, 3 - (step ? 0 : 1), pal.pants);
-    px(c, X + 5, Y + 14 - (step ? 1 : 0), 2, 1, pal.shoes); px(c, X + 9, Y + 14 - (step ? 0 : 1), 2, 1, pal.shoes);
+    const l = frame === 1 ? 1 : 0, r = frame === 2 ? 1 : 0;
+    px(c, X + 4, yb + 13, 4, 5 - l, o); px(c, X + 8, yb + 13, 4, 5 - r, o);
+    px(c, X + 5, yb + 13, 2, 3 - l, pa); px(c, X + 9, yb + 13, 2, 3 - r, pa);
+    px(c, X + 5, yb + 16 - l, 2, 1, pal.shoes); px(c, X + 9, yb + 16 - r, 2, 1, pal.shoes);
   } else {
-    px(c, X + 6 - legOff, Y + 11, 2, 3, pal.pants); px(c, X + 8 + legOff, Y + 11, 2, 3, shade(pal.pants, -0.2));
-    px(c, X + 6 - legOff, Y + 14, 2, 1, pal.shoes); px(c, X + 8 + legOff, Y + 14, 2, 1, pal.shoes);
+    const s = frame === 1 ? 2 : frame === 2 ? -2 : 0;
+    px(c, X + 5 - s / 2, yb + 13, 3, 5, o); px(c, X + 8 + s / 2, yb + 13, 3, 5, o);
+    px(c, X + 6 - s / 2, yb + 13, 1, 3, pa); px(c, X + 9 + s / 2, yb + 13, 1, 3, shade(pa, -0.2));
+    px(c, X + 6 - s / 2, yb + 16, 2, 1, pal.shoes); px(c, X + 9 + s / 2, yb + 16, 2, 1, pal.shoes);
   }
-  // corps
-  px(c, X + 4, Y + 7, 8, 5, pal.shirt);
-  px(c, X + 4, Y + 7, 8, 1, shade(pal.shirt, 0.2));
-  if (dir < 2) { px(c, X + 3, Y + 8, 1, 3, pal.shirt); px(c, X + 12, Y + 8, 1, 3, pal.shirt); px(c, X + 3, Y + 11, 1, 1, pal.skin); px(c, X + 12, Y + 11, 1, 1, pal.skin); }
-  else { const ax = dir === 2 ? 7 : 8; px(c, X + ax, Y + 8 + (step ? 1 : 0), 1, 3, shade(pal.shirt, -0.15)); }
-  if (pal.acc && dir === 0) px(c, X + 7, Y + 8, 2, 3, pal.acc); // cravate / badge
+  // torse
+  px(c, X + 3, yb + 8, 10, 6, o);
+  px(c, X + 4, yb + 8, 8, 5, sh);
+  px(c, X + 4, yb + 8, 8, 1, shade(sh, 0.25)); px(c, X + 4, yb + 12, 8, 1, shade(sh, -0.2));
+  if (dir === 0 && pal.acc) { px(c, X + 7, yb + 9, 2, 3, pal.acc); }
+  // bras qui balancent
+  const sw = frame === 1 ? 1 : frame === 2 ? -1 : 0;
+  if (dir < 2) { px(c, X + 2, yb + 9 + sw, 2, 4, o); px(c, X + 12, yb + 9 - sw, 2, 4, o); px(c, X + 2, yb + 9 + sw, 1, 3, sh); px(c, X + 13, yb + 9 - sw, 1, 3, sh); px(c, X + 2, yb + 12 + sw, 1, 1, sk); px(c, X + 13, yb + 12 - sw, 1, 1, sk); }
+  else { const ax = dir === 2 ? 8 + sw : 7 - sw; px(c, X + ax, yb + 9, 2, 4, shade(sh, -0.2)); px(c, X + ax, yb + 12, 2, 1, sk); }
   // tête
-  px(c, X + 4, Y + 1, 8, 6, pal.skin);
-  px(c, X + 4, Y, 8, 2, pal.hair);
-  if (dir === 1) px(c, X + 4, Y + 1, 8, 6, pal.hair);
-  else if (dir === 0) { px(c, X + 4, Y + 1, 1, 3, pal.hair); px(c, X + 11, Y + 1, 1, 3, pal.hair); px(c, X + 6, Y + 4, 1, 1, '#1a1a1a'); px(c, X + 9, Y + 4, 1, 1, '#1a1a1a'); px(c, X + 7, Y + 6, 2, 1, shade(pal.skin, -0.2)); }
-  else if (dir === 2) { px(c, X + 9, Y + 1, 3, 4, pal.hair); px(c, X + 5, Y + 4, 1, 1, '#1a1a1a'); }
-  else { px(c, X + 4, Y + 1, 3, 4, pal.hair); px(c, X + 10, Y + 4, 1, 1, '#1a1a1a'); }
-  if (pal.long && dir !== 0) px(c, X + 4, Y + 5, 8, 3, pal.hair);
-  if (pal.long && dir === 0) { px(c, X + 3, Y + 2, 1, 5, pal.hair); px(c, X + 12, Y + 2, 1, 5, pal.hair); }
+  px(c, X + 3, yb, 10, 9, o);
+  px(c, X + 4, yb + 1, 8, 7, sk);
+  px(c, X + 4, yb + 7, 8, 1, shade(sk, -0.15));
+  px(c, X + 4, yb, 8, 3, hr); px(c, X + 5, yb, 6, 1, shade(hr, 0.25));
+  if (dir === 1) { px(c, X + 4, yb + 1, 8, 6, hr); px(c, X + 5, yb + 2, 2, 2, shade(hr, 0.2)); }
+  else if (dir === 0) {
+    px(c, X + 4, yb + 1, 1, 4, hr); px(c, X + 11, yb + 1, 1, 4, hr);
+    if (blink) { px(c, X + 5, yb + 5, 2, 1, '#2a2020'); px(c, X + 9, yb + 5, 2, 1, '#2a2020'); }
+    else { px(c, X + 5, yb + 4, 2, 2, '#fff'); px(c, X + 9, yb + 4, 2, 2, '#fff'); px(c, X + 6, yb + 4, 1, 2, '#1a1a1a'); px(c, X + 9, yb + 4, 1, 2, '#1a1a1a'); }
+    px(c, X + 4, yb + 6, 1, 1, '#f0a0a0'); px(c, X + 11, yb + 6, 1, 1, '#f0a0a0');
+  } else if (dir === 2) {
+    px(c, X + 8, yb + 1, 4, 5, hr);
+    if (!blink) { px(c, X + 5, yb + 4, 1, 2, '#1a1a1a'); } else px(c, X + 5, yb + 5, 2, 1, '#2a2020');
+  } else {
+    px(c, X + 4, yb + 1, 4, 5, hr);
+    if (!blink) { px(c, X + 10, yb + 4, 1, 2, '#1a1a1a'); } else px(c, X + 9, yb + 5, 2, 1, '#2a2020');
+  }
+  if (pal.long && dir !== 0) px(c, X + 4, yb + 6, 8, 3, hr);
+  if (pal.long && dir === 0) { px(c, X + 3, yb + 2, 1, 6, hr); px(c, X + 12, yb + 2, 1, 6, hr); }
 }
 
-// Portrait agrandi pour les écrans de duel
+const SPR = new Map();
+function sprite(palKey, dir, frame, blink) {
+  const k = palKey + dir + frame + (blink ? 'b' : '');
+  let s = SPR.get(k);
+  if (!s) {
+    s = document.createElement('canvas'); s.width = 16; s.height = 20;
+    drawChar(s.getContext('2d'), 0, 0, PALS[palKey] || PALS.vendeur, dir, frame, blink);
+    SPR.set(k, s);
+  }
+  return s;
+}
 function charCanvas(palKey, dir = 0, scale = 4) {
   const cv = document.createElement('canvas');
-  cv.width = 16 * scale; cv.height = 16 * scale;
-  const tmp = document.createElement('canvas'); tmp.width = 16; tmp.height = 16;
-  drawChar(tmp.getContext('2d'), 0, 0, PALS[palKey] || PALS.vendeur, dir, 0);
-  const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(tmp, 0, 0, 16 * scale, 16 * scale);
+  cv.width = 16 * scale; cv.height = 20 * scale;
+  const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+  c.drawImage(sprite(palKey, dir, 0, false), 0, 0, 16 * scale, 20 * scale);
   return cv;
 }
 
-// ---------- état du monde ----------
-const E = {
-  cv: null, ctx: null, base: null, frame: 0,
-  player: { x: 5, y: 9, px: 5 * T, py: 9 * T, dir: 0, moving: false, step: 0, pal: 'hero0' },
-  npcs: [],
-  held: new Set(),
-  forSale: new Set(),
-  isBlocked: () => false, onDoor: null, onTalk: null, onStep: null, onLocation: null,
+// ---------- scène de la ville ----------
+const Town = { base: null, season: null };
+Town.build = season => {
+  const S = SEASONS[season];
+  Town.season = season;
+  const cv = document.createElement('canvas'); cv.width = MW * T; cv.height = MH * T;
+  const c = cv.getContext('2d');
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    const t = MAP[y][x];
+    drawGround(c, t === TILE.TREE ? TILE.GRASS : t, x * T, y * T, x, y, S);
+  }
+  // écume au bord de l'eau
+  for (let x = 0; x < MW; x++) { px(c, x * T, 37 * T + 13, T, 3, '#d9ecf2'); }
+  for (const d of DECOR) drawDecor(c, d, S);
+  for (const b of BUILDINGS) drawBuilding(c, b);
+  Town.base = cv;
 };
+Town.scene = () => ({
+  id: 'town', w: MW, h: MH, bg: '#2f7d32',
+  get base() { return Town.base; },
+  isSolid: (x, y) => x < 0 || y < 0 || x >= MW || y >= MH || SOLID[y][x],
+  door: (x, y, d) => d === 1 ? DOORS[x + ',' + y] || null : null,
+  label: (x, y, d) => { const id = d === 1 && DOORS[x + ',' + y]; return id ? BMAP[id].name : ''; },
+  under: drawTownUnder, over: drawTownOver,
+});
+
+const BOATS = [{ x: 6 * T, y: 38 * T + 4, c: '#e8404a' }, { x: 21 * T, y: 38 * T + 10, c: '#2a6fb0' }, { x: 34 * T, y: 38 * T + 3, c: '#f2c94c' }];
+const GULLS = [{ x: 0, y: 0, v: 0.03, ph: 0 }, { x: 0, y: 0, v: 0.025, ph: 2 }];
+function drawTownUnder(c, t, view) {
+  const S = SEASONS[Town.season];
+  // eau animée, reflets, scintillements
+  const x0 = Math.max(0, (view.x / T | 0) - 1), x1 = Math.min(MW - 1, ((view.x + view.w) / T | 0) + 1);
+  if (view.y + view.h > 37 * T) {
+    for (let y = 38; y < MH; y++) for (let x = x0; x <= x1; x++) {
+      const X = x * T, Y = y * T;
+      px(c, X, Y, T, T, y === 38 ? '#4a9be0' : '#3a86cc');
+      const o = ((t / 140 + x * 5 + y * 3) | 0) % 16;
+      px(c, X + o, Y + 4, 5, 1, '#8cc8f0'); px(c, X + ((o + 9) % 16), Y + 11, 4, 1, '#7dbde8');
+      if (((t / 90 + x * 13 + y * 7) | 0) % 47 === 0) { px(c, X + 7, Y + 6, 2, 2, '#fff'); }
+    }
+    const fo = Math.round(Math.sin(t / 600) * 1.5);
+    for (let x = x0; x <= x1; x++) px(c, x * T, 38 * T - 1 + fo, T, 2, 'rgba(255,255,255,.7)');
+    for (const b of BOATS) {
+      const by = b.y + Math.sin(t / 700 + b.x) * 1.6;
+      px(c, b.x + 1, by + 9, 20, 3, 'rgba(0,40,80,.3)');
+      px(c, b.x, by + 4, 22, 5, b.c); px(c, b.x + 2, by + 8, 18, 2, shade(b.c, -0.3)); px(c, b.x, by + 4, 22, 1, shade(b.c, 0.4));
+      px(c, b.x + 10, by - 10, 1, 14, '#5a4030');
+      c.fillStyle = '#fafafa'; c.beginPath(); c.moveTo(b.x + 11, by - 10); c.lineTo(b.x + 11, by + 2); c.lineTo(b.x + 19 + Math.sin(t / 500) * 1.5, by + 2); c.fill();
+    }
+  }
+  // arbres qui ondulent au vent
+  for (const [x, y] of TREES) {
+    if (x * T < view.x - T || x * T > view.x + view.w || y * T < view.y - T || y * T > view.y + view.h) continue;
+    const sway = Math.round(Math.sin(t / 1100 + x * 0.7 + y * 0.3) * 0.7);
+    drawTree(c, x * T, y * T, S, sway, x * 7 + y);
+  }
+  // jet de la fontaine
+  const fx = 23 * T, fy = 24 * T + 4;
+  for (let i = 0; i < 6; i++) {
+    const ph = ((t / 700) + i / 6) % 1;
+    const a = (i / 6) * Math.PI * 2;
+    const r = ph * 10, h = Math.sin(ph * Math.PI) * 9;
+    px(c, Math.round(fx + Math.cos(a) * r), Math.round(fy - h + Math.sin(a) * r * 0.5), 2, 2, ph > 0.8 ? '#bfe3f7' : '#e6f6ff');
+  }
+  px(c, fx - 1, fy - 6 - Math.round(Math.sin(t / 120)), 2, 6, '#e6f6ff');
+  // drapeau de la mairie
+  const mx = BMAP.mairie.x * T + BMAP.mairie.w * T / 2, my = BMAP.mairie.y * T - 14;
+  for (let i = 0; i < 12; i++) {
+    const wy = Math.round(Math.sin(t / 220 + i * 0.6) * 1.2);
+    px(c, mx + i, my + wy, 1, 5, i < 4 ? '#2b4ea2' : i < 8 ? '#fff' : '#d63a3a');
+  }
+  // fumée des cheminées
+  for (const b of BUILDINGS) if (b.chimney) {
+    const cx = b.x * T + b.w * T - 19, cy = b.y * T - 8;
+    for (let k = 0; k < 4; k++) {
+      const ph = ((t / 1800) + k / 4) % 1;
+      const r = 1.5 + ph * 3.5;
+      c.fillStyle = `rgba(235,235,240,${(1 - ph) * 0.55})`;
+      c.beginPath(); c.arc(cx + Math.sin(ph * 6 + k) * 3 + ph * 6, cy - ph * 22, r, 0, 7); c.fill();
+    }
+  }
+  for (const id of E.forSale) drawSign(c, BMAP[id], t);
+}
+
+function drawTownOver(c, t, view) {
+  // ombres de nuages qui glissent sur la ville
+  const S = SEASONS[Town.season];
+  c.fillStyle = 'rgba(20,30,60,.10)';
+  for (let i = 0; i < 4; i++) {
+    const cx = ((t / 90 + i * 260) % (MW * T + 300)) - 150, cy = 80 + i * 150 + Math.sin(t / 5000 + i) * 20;
+    c.beginPath(); c.ellipse(cx, cy, 70, 30, 0.2, 0, 7); c.ellipse(cx + 40, cy + 12, 45, 22, 0, 0, 7); c.fill();
+  }
+  // mouettes
+  for (const g of GULLS) {
+    const ph = (t * g.v / 100 + g.ph) % 1;
+    const gx = view.x - 30 + ph * (view.w + 60), gy = view.y + 20 + g.ph * 18 + Math.sin(t / 700 + g.ph) * 8;
+    const flap = Math.sin(t / 110 + g.ph * 3) > 0;
+    c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(gx + 8, gy + 40, 5, 1);
+    c.fillStyle = '#fafafa'; c.fillRect(gx, gy, 2, 1); c.fillRect(gx + 2, gy + 1, 1, 1); c.fillRect(gx + 3, gy + (flap ? -1 : 1), 2, 1); c.fillRect(gx + 5, gy + 1, 1, 1); c.fillRect(gx + 6, gy, 2, 1);
+  }
+  // lumière d'ambiance de la saison
+  c.fillStyle = S.sky; c.fillRect(view.x, view.y, view.w, view.h);
+}
+
+// ---------- particules ----------
+const PARTS = [];
+function spawn(p) { if (PARTS.length < 140) PARTS.push(Object.assign({ vx: 0, vy: 0, life: 1000, age: 0, size: 1 }, p)); }
+function updateParts(dt, view) {
+  const season = Town.season;
+  if (E.scene && E.scene.id === 'town') {
+    const kind = SEASONS[season].part;
+    if (kind === 'leaf' && Math.random() < dt * 0.004) spawn({ kind, x: view.x + Math.random() * view.w, y: view.y - 4, vx: 0.012, vy: 0.02, life: 6000, col: SEASONS.automne.tree[(Math.random() * 3) | 0] });
+    if (kind === 'petal' && Math.random() < dt * 0.003) spawn({ kind, x: view.x + Math.random() * view.w, y: view.y - 4, vx: 0.015, vy: 0.016, life: 7000, col: '#ffc4dd' });
+    if (kind === 'butterfly' && Math.random() < dt * 0.0006) spawn({ kind, x: view.x + Math.random() * view.w, y: view.y + Math.random() * view.h, vx: 0.01, vy: 0, life: 9000, col: ['#ffd23f', '#ff7eb6', '#ffffff'][(Math.random() * 3) | 0] });
+    if (kind === 'mist' && Math.random() < dt * 0.002) spawn({ kind, x: view.x + Math.random() * view.w, y: view.y + Math.random() * view.h, vx: 0.004, vy: -0.001, life: 4000, col: '#ffffff' });
+  }
+  for (let i = PARTS.length - 1; i >= 0; i--) {
+    const p = PARTS[i];
+    p.age += dt;
+    if (p.age > p.life) { PARTS.splice(i, 1); continue; }
+    if (p.kind === 'leaf' || p.kind === 'petal') { p.x += (p.vx + Math.sin(p.age / 400) * 0.02) * dt; p.y += p.vy * dt; }
+    else if (p.kind === 'butterfly') { p.x += Math.sin(p.age / 700) * 0.03 * dt; p.y += Math.cos(p.age / 300) * 0.02 * dt; }
+    else { p.x += p.vx * dt; p.y += p.vy * dt; if (p.g) p.vy += p.g * dt; }
+  }
+}
+function drawParts(c, t) {
+  for (const p of PARTS) {
+    const a = 1 - p.age / p.life;
+    if (p.kind === 'leaf' || p.kind === 'petal') { c.globalAlpha = Math.min(1, a * 2); px(c, Math.round(p.x), Math.round(p.y), 2, Math.sin(p.age / 150) > 0 ? 2 : 1, p.col); }
+    else if (p.kind === 'butterfly') { const f = Math.sin(p.age / 60) > 0; px(c, Math.round(p.x) - (f ? 2 : 1), Math.round(p.y), f ? 2 : 1, 2, p.col); px(c, Math.round(p.x) + 1, Math.round(p.y), f ? 2 : 1, 2, p.col); px(c, Math.round(p.x), Math.round(p.y), 1, 2, '#333'); }
+    else if (p.kind === 'mist') { c.globalAlpha = 0.08 * Math.sin(a * Math.PI); c.fillStyle = '#fff'; c.beginPath(); c.arc(p.x, p.y, 14, 0, 7); c.fill(); }
+    else if (p.kind === 'dust') { c.globalAlpha = a * 0.7; px(c, Math.round(p.x), Math.round(p.y), p.size, p.size, p.col || '#e9dcc0'); }
+    else if (p.kind === 'coin') { c.globalAlpha = Math.min(1, a * 3); px(c, Math.round(p.x), Math.round(p.y), 3, 3, '#f2c94c'); px(c, Math.round(p.x), Math.round(p.y), 1, 1, '#fff6c8'); px(c, Math.round(p.x) + 2, Math.round(p.y) + 2, 1, 1, '#b8860b'); }
+    else if (p.kind === 'spark') { c.globalAlpha = a; px(c, Math.round(p.x), Math.round(p.y), 1, 1, p.col || '#fff'); }
+    c.globalAlpha = 1;
+  }
+}
+
+// ---------- moteur ----------
+const E = {
+  cv: null, ctx: null, off: null, oc: null, S: 3, scene: null, t: 0, last: 0,
+  player: { x: 5, y: 9, rx: 5 * T, ry: 9 * T, dir: 0, moving: false, t: 0, fx: 5, fy: 9, alt: 0, turn: 0, bumpCd: 0, pal: 'hero0' },
+  npcs: [], held: new Set(), order: [], forSale: new Set(),
+  isBlocked: () => false, onDoor: null, onTalk: null, onStep: null, onLocation: null, onInspect: null,
+};
+const DIRS = [[0, 1], [0, -1], [-1, 0], [1, 0]];
+const DIRKEYS = ['down', 'up', 'left', 'right'];
 
 E.init = function (canvas) {
-  E.cv = canvas; E.ctx = canvas.getContext('2d'); E.ctx.imageSmoothingEnabled = false;
-  E.base = document.createElement('canvas'); E.base.width = MW * T; E.base.height = MH * T;
-  const c = E.base.getContext('2d');
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) drawTile(c, MAP[y][x], x * T, y * T, x, y, 0);
-  for (const b of BUILDINGS) drawBuilding(c, b);
+  E.cv = canvas; E.ctx = canvas.getContext('2d');
+  E.off = document.createElement('canvas'); E.off.width = VW + T; E.off.height = VH + T; E.oc = E.off.getContext('2d');
+  const resize = () => {
+    const w = canvas.clientWidth || VW;
+    const S = Math.max(2, Math.min(8, Math.ceil(w * (window.devicePixelRatio || 1) / VW)));
+    if (S !== E.S || canvas.width !== VW * S) { E.S = S; canvas.width = VW * S; canvas.height = VH * S; }
+  };
+  E.resizeObs = new ResizeObserver(resize); E.resizeObs.observe(canvas); resize();
+  if (!Town.base) Town.build('hiver');
+  E.scene = Town.scene();
   requestAnimationFrame(E.loop);
 };
 
-E.npcAt = (x, y) => E.npcs.find(n => n.visible !== false && n.x === x && n.y === y);
-E.solid = (x, y) => x < 0 || y < 0 || x >= MW || y >= MH || SOLID[y][x] || !!E.npcAt(x, y) || (E.player.x === x && E.player.y === y);
-const DIRS = [[0, 1], [0, -1], [-1, 0], [1, 0]];
+E.setSeason = s => { if (s !== Town.season) Town.build(s); };
+E.setScene = (scene, x, y, dir, npcs) => {
+  E.scene = scene;
+  const p = E.player;
+  Object.assign(p, { x, y, rx: x * T, ry: y * T, moving: false, t: 0 });
+  if (dir != null) p.dir = dir;
+  E.npcs = npcs || [];
+};
 
+E.npcAt = (x, y) => E.npcs.find(n => n.visible !== false && n.x === x && n.y === y);
+E.solid = (x, y) => E.scene.isSolid(x, y) || !!E.npcAt(x, y);
 E.facing = () => { const [dx, dy] = DIRS[E.player.dir]; return [E.player.x + dx, E.player.y + dy]; };
 
-E.update = function () {
+E.press = k => { if (DIRKEYS.includes(k)) { E.order = E.order.filter(o => o !== k); E.order.push(k); E.player.turnHeld = 0; } E.held.add(k); };
+E.release = k => { E.held.delete(k); E.order = E.order.filter(o => o !== k); };
+E.clearInput = () => { E.held.clear(); E.order = []; };
+
+function startMove(p, d, carry) {
+  const [dx, dy] = DIRS[d];
+  const nx = p.x + dx, ny = p.y + dy;
+  const door = E.scene.door(nx, ny, d);
+  if (door) { E.clearInput(); FX.door(); E.onDoor && E.onDoor(door); return false; }
+  if (E.solid(nx, ny)) {
+    if (p.bumpCd <= 0) { FX.bump(); p.bumpCd = 380; p.squash = 120; }
+    return false;
+  }
+  p.fx = p.x; p.fy = p.y; p.x = nx; p.y = ny; p.moving = true; p.t = carry || 0; p.alt ^= 1;
+  return true;
+}
+
+E.update = function (dt) {
   const p = E.player;
   const busy = E.isBlocked();
   const run = E.held.has('b');
+  const dur = run ? 105 : 175;
+  p.bumpCd -= dt; if (p.squash) p.squash = Math.max(0, p.squash - dt);
   if (p.moving) {
-    const sp = run ? 4 : 2;
-    const tx = p.x * T, ty = p.y * T;
-    p.px += Math.sign(tx - p.px) * Math.min(sp, Math.abs(tx - p.px));
-    p.py += Math.sign(ty - p.py) * Math.min(sp, Math.abs(ty - p.py));
-    if (p.px === tx && p.py === ty) { p.moving = false; E.onStep && E.onStep(p.x, p.y); }
-  }
-  if (!p.moving && !busy) {
-    const order = ['down', 'up', 'left', 'right'];
-    const k = [...E.held].reverse().find(h => order.includes(h));
-    if (k) {
-      const d = order.indexOf(k);
-      p.dir = d;
-      const [dx, dy] = DIRS[d];
-      const nx = p.x + dx, ny = p.y + dy;
-      const door = DOORS[nx + ',' + ny];
-      if (door && d === 1) { E.held.delete(k); E.onDoor && E.onDoor(door); }
-      else if (!E.solid(nx, ny)) { p.x = nx; p.y = ny; p.moving = true; p.step ^= 1; }
+    p.t += dt / dur;
+    if (p.t >= 1) {
+      const carry = p.t - 1;
+      p.moving = false; p.rx = p.x * T; p.ry = p.y * T;
+      if (run) for (let i = 0; i < 2; i++) spawn({ kind: 'dust', x: p.rx + 6 + Math.random() * 4, y: p.ry + 16, vx: (Math.random() - 0.5) * 0.02, vy: -0.01, life: 300, size: 2 });
+      const sc = E.scene;
+      E.onStep && E.onStep(p.x, p.y);
+      const k = E.order[E.order.length - 1];
+      if (k && !busy && E.scene === sc) { p.dir = DIRKEYS.indexOf(k); startMove(p, p.dir, Math.min(carry, 0.5)); }
+    }
+    if (p.moving) {
+      const e = p.t;
+      p.rx = (p.fx + (p.x - p.fx) * e) * T; p.ry = (p.fy + (p.y - p.fy) * e) * T;
     }
   }
-  // PNJ qui flânent
+  if (!p.moving && !busy) {
+    const k = E.order[E.order.length - 1];
+    if (k) {
+      const d = DIRKEYS.indexOf(k);
+      if (d !== p.dir && !p.turnHeld) { p.dir = d; p.turnHeld = 1; p.turn = 85; }
+      else if (p.turn > 0) p.turn -= dt;
+      else startMove(p, d, 0);
+    }
+  }
+  // PNJ
   for (const n of E.npcs) {
     if (n.moving) {
-      const tx = n.x * T, ty = n.y * T;
-      n.px += Math.sign(tx - n.px); n.py += Math.sign(ty - n.py);
-      if (n.px === tx && n.py === ty) n.moving = false;
-    } else if (n.wander && !busy && Math.random() < 0.008) {
+      n.t += dt / (n.dur || 260);
+      if (n.t >= 1) { n.moving = false; n.rx = n.x * T; n.ry = n.y * T; }
+      else { n.rx = (n.fx + (n.x - n.fx) * n.t) * T; n.ry = (n.fy + (n.y - n.fy) * n.t) * T; }
+    } else if (n.wander && !busy && Math.random() < dt * 0.0006) {
       const d = (Math.random() * 4) | 0; const [dx, dy] = DIRS[d];
       const nx = n.x + dx, ny = n.y + dy;
       n.dir = d;
-      if (Math.abs(nx - n.hx) <= n.wander && Math.abs(ny - n.hy) <= n.wander && !E.solid(nx, ny) && !DOORS[nx + ',' + ny]) { n.x = nx; n.y = ny; n.moving = true; n.step ^= 1; }
+      if (Math.abs(nx - n.hx) <= n.wander && Math.abs(ny - n.hy) <= n.wander && !E.solid(nx, ny) && !(p.x === nx && p.y === ny) && !E.scene.door(nx, ny, 1)) {
+        Object.assign(n, { fx: n.x, fy: n.y, x: nx, y: ny, moving: true, t: 0, alt: n.alt ^ 1 });
+      }
     }
   }
-  // libellé du lieu devant soi
   const [fx, fy] = E.facing();
-  E.onLocation && E.onLocation(p.dir === 1 ? DOORS[fx + ',' + fy] : null);
+  E.onLocation && E.onLocation(E.scene.label ? E.scene.label(fx, fy, p.dir, p.x, p.y) : '');
 };
 
 E.interact = function () {
   if (E.player.moving) return;
   const [fx, fy] = E.facing();
-  const door = DOORS[fx + ',' + fy];
-  if (door) return E.onDoor && E.onDoor(door);
+  const door = E.scene.door(fx, fy, E.player.dir);
+  if (door) { FX.door(); return E.onDoor && E.onDoor(door); }
   const n = E.npcAt(fx, fy);
-  if (n) { n.dir = [1, 0, 3, 2][E.player.dir]; return E.onTalk && E.onTalk(n); }
+  if (n) { n.dir = [1, 0, 3, 2][E.player.dir]; FX.tick(); return E.onTalk && E.onTalk(n); }
+  if (E.scene.inspect) return E.scene.inspect(fx, fy) || E.scene.inspect(E.player.x, E.player.y);
 };
 
-E.render = function () {
-  const c = E.ctx, p = E.player;
-  const cx = Math.max(0, Math.min(MW * T - VW, p.px + 8 - VW / 2));
-  const cy = Math.max(0, Math.min(MH * T - VH, p.py + 8 - VH / 2));
-  c.drawImage(E.base, cx | 0, cy | 0, VW, VH, 0, 0, VW, VH);
-  // eau animée
-  const f = (E.frame / 20) | 0;
-  for (let y = 38; y < MH; y++) for (let x = (cx / T) | 0; x <= ((cx + VW) / T | 0) && x < MW; x++) {
-    const X = x * T - cx, Y = y * T - cy;
-    if (Y > VH || Y < -T) continue;
-    drawTile(c, TILE.WATER, Math.round(X), Math.round(Y), x, y, f);
-  }
-  for (const id of E.forSale) { const b = BMAP[id]; c.save(); c.translate(-Math.round(cx), -Math.round(cy)); drawSign(c, b); c.restore(); }
-  const ents = [...E.npcs.filter(n => n.visible !== false), p].sort((a, b) => a.py - b.py);
+function frameOf(e) { return e.moving ? (e.t < 0.5 ? (e.alt ? 1 : 2) : 0) : 0; }
+
+E.render = function (dt) {
+  const ctx = E.ctx, oc = E.oc, S = E.S, sc = E.scene, p = E.player, t = E.t;
+  const sw = sc.w * T, sh = sc.h * T;
+  let camX = sw <= VW ? (sw - VW) / 2 : Math.max(0, Math.min(sw - VW, p.rx + 8 - VW / 2));
+  let camY = sh <= VH ? (sh - VH) / 2 : Math.max(0, Math.min(sh - VH, p.ry + 8 - VH / 2));
+  const [sx, sy] = FX.offset(dt);
+  camX += sx; camY += sy;
+  const ix = Math.floor(camX), iy = Math.floor(camY), fx = camX - ix, fy = camY - iy;
+  const view = { x: ix, y: iy, w: VW + T, h: VH + T };
+  oc.fillStyle = sc.bg || '#000'; oc.fillRect(0, 0, VW + T, VH + T);
+  oc.drawImage(sc.base, -ix, -iy);
+  oc.save(); oc.translate(-ix, -iy);
+  sc.under && sc.under(oc, t, view);
+  oc.restore();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(E.off, 0, 0, VW + T, VH + T, Math.round(-fx * S), Math.round(-fy * S), (VW + T) * S, (VH + T) * S);
+  // personnages, triés par profondeur, dessinés au sous-pixel
+  const ents = [...E.npcs.filter(n => n.visible !== false), p].sort((a, b) => a.ry - b.ry);
+  const blinkOn = ((t / 3200) % 1) > 0.965;
   for (const e of ents) {
-    const pal = PALS[e.pal] || PALS.vendeur;
-    const walking = e.moving ? e.step : 0;
-    drawChar(c, Math.round(e.px - cx), Math.round(e.py - cy - 3), pal, e.dir, walking);
-    if (e.mark) { px(c, Math.round(e.px - cx) + 6, Math.round(e.py - cy) - 13, 4, 7, '#f2c94c'); px(c, Math.round(e.px - cx) + 7, Math.round(e.py - cy) - 12, 2, 3, '#b03030'); px(c, Math.round(e.px - cx) + 7, Math.round(e.py - cy) - 8, 2, 1, '#b03030'); }
+    const spr = sprite(e === p ? p.pal : e.pal, e.dir, frameOf(e), blinkOn && !e.moving);
+    const dx = Math.round((e.rx - camX) * S), dy = Math.round((e.ry - 4 - camY) * S);
+    if (e === p && p.squash) ctx.drawImage(spr, dx - S / 2, dy + S, 17 * S, 19 * S);
+    else ctx.drawImage(spr, dx, dy, 16 * S, 20 * S);
+    if (e.mark || e.emote) {
+      const ch = e.emote || '!';
+      const bx = dx + 4 * S, by = dy - (11 + Math.round(Math.sin(t / 150))) * S;
+      ctx.fillStyle = '#2d3b55'; ctx.fillRect(bx - S, by - S, 10 * S, 10 * S);
+      ctx.fillStyle = '#fff'; ctx.fillRect(bx, by, 8 * S, 8 * S);
+      ctx.fillStyle = ch === '!' ? '#d63a3a' : '#2d3b55';
+      ctx.font = `bold ${7 * S}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(ch, bx + 4 * S, by + 4.5 * S);
+    }
   }
+  // effets au-dessus : particules, nuages, ambiance
+  ctx.save();
+  ctx.setTransform(S, 0, 0, S, -camX * S, -camY * S);
+  drawParts(ctx, t);
+  sc.over && sc.over(ctx, t, { x: camX, y: camY, w: VW, h: VH });
+  ctx.restore();
+  // vignette douce
+  if (!E.vig || E.vig.w !== ctx.canvas.width) {
+    const g = ctx.createRadialGradient(ctx.canvas.width / 2, ctx.canvas.height / 2, ctx.canvas.height * 0.45, ctx.canvas.width / 2, ctx.canvas.height / 2, ctx.canvas.width * 0.62);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, sc.id === 'town' ? 'rgba(0,0,0,.18)' : 'rgba(0,0,0,.45)');
+    E.vig = { g, w: ctx.canvas.width, id: sc.id };
+  }
+  if (E.vig.id !== sc.id) E.vig = null; else { ctx.fillStyle = E.vig.g; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+  if (E.fadeA > 0) { ctx.fillStyle = `rgba(10,8,16,${E.fadeA})`; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+  E.view = { x: camX, y: camY };
 };
 
-E.loop = function () {
-  E.frame++;
-  E.update();
-  E.render();
+E.loop = function (now) {
+  const dt = Math.min(50, E.last ? now - E.last : 16);
+  E.last = now; E.t += dt;
+  FX.pollPad(k => window.press && window.press(k), k => window.release && window.release(k));
+  E.update(dt);
+  updateParts(dt, E.view ? { x: E.view.x, y: E.view.y, w: VW, h: VH } : { x: 0, y: 0, w: VW, h: VH });
+  E.render(dt);
   requestAnimationFrame(E.loop);
 };
 
 E.addNpc = function (o) {
-  const n = Object.assign({ dir: 0, step: 0, moving: false, wander: 0 }, o);
-  n.px = n.x * T; n.py = n.y * T; n.hx = n.x; n.hy = n.y;
+  const n = Object.assign({ dir: 0, alt: 0, moving: false, wander: 0, t: 0 }, o);
+  n.rx = n.x * T; n.ry = n.y * T; n.hx = n.x; n.hy = n.y; n.fx = n.x; n.fy = n.y;
   E.npcs.push(n); return n;
 };
 
-// Déplacement scripté d'un PNJ vers une case (pour les scènes)
+// Déplacement scripté d'un PNJ (scènes)
 E.walkNpc = function (n, path) {
   return new Promise(res => {
     let i = 0;
@@ -346,9 +648,29 @@ E.walkNpc = function (n, path) {
       if (i >= path.length) return res();
       const [dx, dy] = path[i++];
       n.dir = DIRS.findIndex(d => d[0] === dx && d[1] === dy);
-      n.x += dx; n.y += dy; n.moving = true; n.step ^= 1;
+      Object.assign(n, { fx: n.x, fy: n.y, x: n.x + dx, y: n.y + dy, moving: true, t: 0, alt: n.alt ^ 1, dur: 200 });
       requestAnimationFrame(tick);
     };
     tick();
   });
 };
+
+// Pièces qui jaillissent (gain d'argent), étincelles
+E.burst = (kind, n = 10) => {
+  const p = E.player;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    spawn({ kind, x: p.rx + 7, y: p.ry - 2, vx: Math.cos(a) * 0.05, vy: -0.08 - Math.random() * 0.06, g: 0.00035, life: 900, col: '#fff7c0' });
+  }
+};
+
+// Fondu au noir entre deux scènes (porte, entrée dans un bien)
+E.fadeA = 0;
+E.transition = fn => new Promise(res => {
+  const anim = (to, ms) => new Promise(r => {
+    const from = E.fadeA, t0 = performance.now();
+    const step = now => { const k = Math.min(1, (now - t0) / ms); E.fadeA = from + (to - from) * k; if (k < 1) requestAnimationFrame(step); else r(); };
+    requestAnimationFrame(step);
+  });
+  (async () => { await anim(1, 220); await fn(); E.vig = null; await anim(0, 260); res(); })();
+});
