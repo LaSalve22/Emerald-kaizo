@@ -45,7 +45,7 @@ const PLACES = {
     { label: 'Attendre…', fn: waitMenu },
     { label: 'Ordinateur : BriqueFund (crowdfunding)', fn: async () => { const id = await pickProp('Quel dossier présenter à BriqueFund ?', finPending); if (id) await G.requestFin(id, 'crowd'); } },
     { label: 'Ordinateur : prix DVF du secteur', fn: panelDVF },
-    { label: 'Sauvegarder (sauvegarde manuelle)', fn: async () => UI.toast(G.saveManual() ? 'Partie sauvegardée' : 'Sauvegarde impossible dans ce navigateur') },
+    { label: 'Sauvegarder (sauvegarde manuelle)', fn: saveNow },
   ]),
 
   greenbull: async () => {
@@ -565,8 +565,8 @@ async function startMenu() {
   const opts = [
     ['Objectifs', panelObjectifs], ['Mes biens et bilans', panelOps], ['Réseau', panelReseau], ['Finances', panelFinances],
     ['Attendre…', waitMenu], ['Journal', panelJournal], ['Lexique MDB', panelLexique],
-    ['Sauvegarder', async () => UI.toast(G.saveManual() ? 'Partie sauvegardée' : 'Sauvegarde impossible')],
-    ['Nouvelle partie', async () => { const i = await UI.choose('Effacer la partie en cours et recommencer ?', ['Non', 'Oui, recommencer']); if (i === 1) { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* rien */ } location.reload(); } }],
+    ['Sauvegarder', saveNow],
+    ['Nouvelle partie', async () => { const i = await UI.choose('Effacer la partie en cours et recommencer ?', ['Non', 'Oui, recommencer']); if (i === 1) { G.s.over = true; await Store.del('auto'); location.reload(); } }],
   ];
   const i = await UI.choose(null, opts.map(o => o[0]));
   if (i >= 0) await opts[i][1]();
@@ -608,8 +608,20 @@ function startWorld() {
   document.getElementById('hud').hidden = false;
 }
 
+async function saveNow() {
+  UI.toast('Sauvegarde…');
+  const ok = await G.saveManual();
+  UI.toast(ok ? 'Partie sauvegardée sur ton compte' : (Store.db ? 'Échec de la sauvegarde en ligne, réessaie' : 'Sauvegardée dans ce navigateur seulement'));
+}
+
 async function titleScreen() {
-  const saved = G.load();
+  const wait = document.createElement('div');
+  wait.className = 'title';
+  wait.innerHTML = `<div class="logo"><small>${REGION}</small><h1>Marchand de Biens</h1><p>Édition Émeraude</p></div><p class="hint">Recherche de ta sauvegarde…</p>`;
+  UI.screen.appendChild(wait);
+  UI.stack.push({ el: wait, key: () => {} });
+  const saved = await G.load();
+  UI.stack.pop(); wait.remove();
   const el = document.createElement('div');
   el.className = 'title';
   el.innerHTML = `<div class="logo"><small>${REGION}</small><h1>Marchand de Biens</h1><p>Édition Émeraude</p></div>

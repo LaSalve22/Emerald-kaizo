@@ -16,6 +16,7 @@ Ouvrir `index.html` dans un navigateur (aucune installation).
 | `index.html` | Coque de la console, styles, chargement des scripts |
 | `src/finance.js` | Calculs MDB : notaire, TVA, IS, bilan, compte à rebours |
 | `src/data.js` | Personnages, biens, missions, quiz |
+| `src/store.js` | Sauvegarde sur le compte claude.ai (stockage local en secours) |
 | `src/engine.js` | Carte, tuiles et sprites dessinés en code, déplacements |
 | `src/ui.js` | Dialogues, menus, panneaux |
 | `src/battle.js` | Duels de négociation et quiz du rival |
@@ -29,4 +30,5 @@ Ouvrir `index.html` dans un navigateur (aucune installation).
 node tests/finance.test.js   # cohérence des bilans de chaque bien
 node tests/smoke.js          # navigateur : titre, ville, incubateur (Playwright)
 node tests/autoplay.js       # partie automatique : 2 opérations complètes (Playwright)
+node tests/save.js           # sauvegarde en ligne simulée, rechargement de la partie (Playwright)
 ```

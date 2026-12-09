@@ -40,7 +40,7 @@ G.trust = id => (G.s.contacts[id] || 0);
 G.met = id => G.trust(id) > 0;
 G.meet = id => { if (!G.met(id)) { G.s.contacts[id] = 1; G.log(`Nouveau contact : ${CONTACTS[id].name} (${CONTACTS[id].role}).`); G.checkMissions(); return true; } return false; };
 G.addTrust = (id, n = 1) => { if (G.met(id)) G.s.contacts[id] = Math.min(5, G.s.contacts[id] + n); };
-G.log = t => { G.s.journal.unshift({ d: G.s.day, t }); G.s.journal.length = Math.min(G.s.journal.length, 120); };
+G.log = t => { G.s.journal.unshift({ d: G.s.day, t }); G.s.journal.length = Math.min(G.s.journal.length, 60); };
 G.pay = (n, why) => { G.s.cash -= n; G.log(`${why} : ${eur(-n)}`); G.hud(); };
 G.earn = (n, why) => { G.s.cash += n; G.log(`${why} : +${eur(n)}`); G.hud(); };
 G.repUp = n => { G.s.rep = Math.max(0, Math.min(100, G.s.rep + n)); };
@@ -76,10 +76,19 @@ G.refreshSigns = () => {
 G.save = () => {
   if (!G.s || G.s.over) return;
   G.s.pos = { x: E.player.x, y: E.player.y, dir: E.player.dir };
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.s)); } catch (e) { /* stockage indisponible */ }
+  G.s.savedAt = Date.now();
+  Store.set('auto', G.s);
 };
-G.saveManual = () => { G.save(); try { localStorage.setItem(SAVE_MANUAL, JSON.stringify(G.s)); return true; } catch (e) { return false; } };
-G.load = key => { try { const j = localStorage.getItem(key || SAVE_KEY); return j ? JSON.parse(j) : null; } catch (e) { return null; } };
+// Sauvegarde immédiate (manuelle) : renvoie true si elle est bien enregistrée sur le compte
+G.saveManual = async () => {
+  G.save();
+  const a = await Store.set('auto', G.s, true);
+  const m = await Store.set('manual', G.s, true);
+  return a && m;
+};
+G.load = key => Store.get(key || 'auto');
+// à la fermeture de l'onglet : on pousse tout de suite la dernière sauvegarde
+addEventListener('visibilitychange', () => { if (document.hidden && G.s && !G.s.over) { G.save(); Store.set('auto', G.s, true); } });
 
 // ---------- missions ----------
 G.mission = (id, st) => {
@@ -578,13 +587,13 @@ G.gameOver = async () => {
   const s = G.s;
   s.over = true;
   await G.say('Crédit d\'Oriane', `Ton découvert atteint ${eur(s.cash)}. La banque clôture ton compte : c'est la faillite.`);
-  if (s.mode === 'kaizo') { try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_MANUAL); } catch (e) { /* rien */ } }
+  if (s.mode === 'kaizo') { await Store.del('auto'); await Store.del('manual'); }
   const opts = [];
-  const man = s.mode !== 'kaizo' && G.load(SAVE_MANUAL);
+  const man = s.mode !== 'kaizo' && await G.load('manual');
   if (man) opts.push('Recharger ma dernière sauvegarde manuelle');
   opts.push('Recommencer une partie');
   const i = await UI.choose(s.mode === 'kaizo' ? 'Mode Kaizo : la sauvegarde est effacée.' : 'GAME OVER', opts, { cancel: false });
-  if (man && i === 0) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(man)); } catch (e) { /* rien */ } }
-  else { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* rien */ } }
+  if (man && i === 0) { man.savedAt = Date.now(); await Store.set('auto', man, true); }
+  else await Store.del('auto');
   location.reload();
 };
