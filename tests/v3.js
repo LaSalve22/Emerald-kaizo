@@ -72,7 +72,7 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
     await p.waitForTimeout(1700);
     const box = await p.locator('.mg canvas').boundingBox();
     for (let i = 0; i < 14; i++) { await p.mouse.move(box.x + box.width * (0.2 + (i % 7) * 0.1), box.y + box.height * (0.3 + (i % 3) * 0.2)); await p.mouse.down(); await p.mouse.up(); await p.keyboard.press('Space'); await p.waitForTimeout(250); }
-    if (k === 'paint') await p.screenshot({ path: '/tmp/claude-0/s/457072053717/scratchpad/mg_paint.png' });
+    if (k === 'paint') await p.screenshot({ path: require('os').tmpdir() + '/mg_paint.png' });
     await p.waitForFunction(() => window._mg !== null, null, { timeout: 30000 });
     console.log('mini-jeu', k, await p.evaluate(() => window._mg.toFixed(2)));
   }
