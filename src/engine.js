@@ -1,6 +1,7 @@
 // Moteur : scènes (ville, intérieurs), tuiles et sprites procéduraux, saisons, animations,
 // déplacements fluides au delta-temps, défilement sub-pixel, particules.
-const T = 16, VW = 288, VH = 192, MW = 76, MH = 40;
+const T = 16, MW = 76, MH = 40;
+let VW = 288, VH = 192; // la vue s'adapte au format de l'écran (paysage 3:2, portrait jusqu'au 9:16)
 const R = 3; // les décors fixes sont peints en 3× pour un rendu lisse et net
 const TILE = { GRASS: 0, ROAD: 1, SAND: 2, WATER: 3, TREE: 4, FLOWER: 5, QUAY: 6, HEDGE: 7 };
 
@@ -581,9 +582,12 @@ const DIRKEYS = ['down', 'up', 'left', 'right'];
 E.init = function (canvas) {
   E.cv = canvas; E.ctx = canvas.getContext('2d');
   const resize = () => {
-    const w = canvas.clientWidth || VW;
+    const w = canvas.clientWidth || 288, h = canvas.clientHeight || 192;
+    // au téléphone on zoome : au moins 1,7 px d'écran par pixel de jeu, 288 px de large au maximum
+    VW = Math.round(Math.max(176, Math.min(288, w / 1.7)));
+    VH = Math.round(Math.max(120, Math.min(MH * T, VW * h / w)));
     const S = Math.max(2, Math.min(8, w * (window.devicePixelRatio || 1) / VW));
-    if (Math.abs(S - E.S) > 0.01 || canvas.width !== Math.round(VW * S)) { E.S = S; canvas.width = Math.round(VW * S); canvas.height = Math.round(VH * S); E.vig = null; }
+    if (Math.abs(S - E.S) > 0.01 || canvas.width !== Math.round(VW * S) || canvas.height !== Math.round(VH * S)) { E.S = S; canvas.width = Math.round(VW * S); canvas.height = Math.round(VH * S); E.vig = null; }
   };
   E.resizeObs = new ResizeObserver(resize); E.resizeObs.observe(canvas); resize();
   if (!Town.base) Town.build('hiver');
