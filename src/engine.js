@@ -677,7 +677,8 @@ E.setScene = (scene, x, y, dir, npcs) => {
   E.scene = scene;
   const scr = E.cv && E.cv.parentElement; if (scr) scr.classList.toggle('tilt', scene.id === 'town');
   const p = E.player;
-  Object.assign(p, { x, y, rx: x * T, ry: y * T, moving: false, t: 0 });
+  Object.assign(p, { x, y, rx: x * T, ry: y * T, moving: false, t: 0, dec: null, e: 0 });
+  E.cam = null;
   if (dir != null) p.dir = dir;
   E.npcs = npcs || [];
 };
@@ -690,7 +691,7 @@ E.press = k => { if (DIRKEYS.includes(k)) { E.order = E.order.filter(o => o !== 
 E.release = k => { E.held.delete(k); E.order = E.order.filter(o => o !== k); };
 E.clearInput = () => { E.held.clear(); E.order = []; };
 
-function startMove(p, d, carry) {
+function startMove(p, d, carry, fromRest) {
   const [dx, dy] = DIRS[d];
   const nx = p.x + dx, ny = p.y + dy;
   const door = E.scene.door(nx, ny, d);
@@ -700,20 +701,39 @@ function startMove(p, d, carry) {
     return false;
   }
   p.fx = p.x; p.fy = p.y; p.x = nx; p.y = ny; p.moving = true; p.t = carry || 0; p.alt ^= 1;
+  // démarrage depuis l'arrêt : légère accélération ; sinon vitesse constante d'une case à l'autre
+  p.easeIn = !!fromRest; p.dec = null; p.e = 0;
   return true;
+}
+
+// progression visuelle d'un pas (0 → 1) : accélération au départ, décélération uniforme à l'arrêt
+function stepEase(p) {
+  if (p.dec) { const u = Math.min(1, p.dec.u); return p.dec.e0 + p.dec.r * (2 * u - u * u); }
+  const t = Math.min(1, p.t);
+  if (!p.easeIn) return t;
+  // accélération uniforme sur la première moitié de case, puis vitesse de croisière (pas d'à-coup)
+  const tr = t * 1.25; return tr < 0.5 ? tr * tr : tr - 0.25;
 }
 
 E.update = function (dt) {
   const p = E.player;
   const busy = E.isBlocked();
   const run = E.held.has('b');
-  const dur = run ? 105 : 175;
+  const dur = run ? 110 : 180;
   p.bumpCd -= dt; if (p.squash) p.squash = Math.max(0, p.squash - dt);
   if (p.moving) {
-    p.t += dt / dur;
+    const k0 = E.order[E.order.length - 1];
+    // touche relâchée en cours de pas : on finit la case en ralentissant au lieu de s'arrêter net
+    if (!k0 && !p.dec && p.t >= 0.3 && p.t < 0.9) { const e0 = stepEase(p); p.dec = { e0, r: 1 - e0, u: 0 }; }
+    if (p.dec) {
+      p.dec.u += dt / (dur * 2 * Math.max(0.05, p.dec.r));
+      if (k0 && p.dec.u < 1) { // nouvelle pression pendant le freinage : on repart
+        const e = stepEase(p); p.dec = null; p.easeIn = false; p.t = e;
+      } else if (p.dec.u >= 1) p.t = 1;
+    } else p.t += dt / (dur * (p.easeIn ? 1.25 : 1));
     if (p.t >= 1) {
-      const carry = p.t - 1;
-      p.moving = false; p.rx = p.x * T; p.ry = p.y * T;
+      const carry = p.dec ? 0 : p.t - 1;
+      p.moving = false; p.dec = null; p.rx = p.x * T; p.ry = p.y * T; p.e = 0;
       if (run) for (let i = 0; i < 2; i++) spawn({ kind: 'dust', x: p.rx + 6 + Math.random() * 4, y: p.ry + 16, vx: (Math.random() - 0.5) * 0.02, vy: -0.01, life: 300, size: 2 });
       const sc = E.scene;
       E.onStep && E.onStep(p.x, p.y);
@@ -721,7 +741,7 @@ E.update = function (dt) {
       if (k && !busy && E.scene === sc) { p.dir = DIRKEYS.indexOf(k); startMove(p, p.dir, Math.min(carry, 0.5)); }
     }
     if (p.moving) {
-      const e = p.t;
+      const e = p.e = stepEase(p);
       p.rx = (p.fx + (p.x - p.fx) * e) * T; p.ry = (p.fy + (p.y - p.fy) * e) * T;
     }
   }
@@ -729,17 +749,17 @@ E.update = function (dt) {
     const k = E.order[E.order.length - 1];
     if (k) {
       const d = DIRKEYS.indexOf(k);
-      if (d !== p.dir && !p.turnHeld) { p.dir = d; p.turnHeld = 1; p.turn = 85; }
+      if (d !== p.dir && !p.turnHeld) { p.dir = d; p.turnHeld = 1; p.turn = 70; }
       else if (p.turn > 0) p.turn -= dt;
-      else startMove(p, d, 0);
+      else startMove(p, d, 0, true);
     }
   }
   // PNJ
   for (const n of E.npcs) {
     if (n.moving) {
       n.t += dt / (n.dur || 260);
-      if (n.t >= 1) { n.moving = false; n.rx = n.x * T; n.ry = n.y * T; }
-      else { n.rx = (n.fx + (n.x - n.fx) * n.t) * T; n.ry = (n.fy + (n.y - n.fy) * n.t) * T; }
+      if (n.t >= 1) { n.moving = false; n.e = 0; n.rx = n.x * T; n.ry = n.y * T; }
+      else { const e = n.e = n.t * n.t * (3 - 2 * n.t); n.rx = (n.fx + (n.x - n.fx) * e) * T; n.ry = (n.fy + (n.y - n.fy) * e) * T; }
     } else if (n.wander && !busy && Math.random() < dt * 0.0006) {
       const d = (Math.random() * 4) | 0; const [dx, dy] = DIRS[d];
       const nx = n.x + dx, ny = n.y + dy;
@@ -775,21 +795,66 @@ function spriteOf(key) {
   if (!im) { im = SPRITES[key] = new Image(); im.src = 'assets/chars/' + key + '.png'; }
   return im.complete && im.naturalWidth ? im : null;
 }
+// Chaque image utilisée est agrandie une fois au plus proche voisin (pixels nets) puis dessinée
+// avec lissage : plus de pixels qui « dansent » quand le personnage se déplace d'un demi-pixel.
+const FRAMES = new Map();
+function frameCanvas(im, key, row, col) {
+  const k = Math.max(2, Math.min(5, Math.ceil(E.S / 2)));
+  const id = key + '|' + row + '|' + col + '|' + k;
+  let cv = FRAMES.get(id);
+  if (!cv) {
+    if (FRAMES.size > 700) FRAMES.clear();
+    cv = document.createElement('canvas'); cv.width = cv.height = 64 * k;
+    const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+    x.drawImage(im, col * 64, row * 64, 64, 64, 0, 0, 64 * k, 64 * k);
+    FRAMES.set(id, cv);
+  }
+  return cv;
+}
+let SHADOW = null;
+function shadowSprite() {
+  if (SHADOW) return SHADOW;
+  SHADOW = document.createElement('canvas'); SHADOW.width = 64; SHADOW.height = 24;
+  const x = SHADOW.getContext('2d'), g = x.createRadialGradient(32, 12, 2, 32, 12, 30);
+  g.addColorStop(0, 'rgba(12,18,28,.42)'); g.addColorStop(0.6, 'rgba(12,18,28,.2)'); g.addColorStop(1, 'rgba(12,18,28,0)');
+  x.fillStyle = g; x.save(); x.scale(1, 0.4); x.fillRect(0, -18, 64, 64); x.restore();
+  return SHADOW;
+}
 function drawPerson(c, key, pal, X, Y, e, blink) {
-  const im = spriteOf(key === 'me' ? (E.player.pal || 'hero0') : key);
+  const sk = key === 'me' ? (E.player.pal || 'hero0') : key;
+  const im = spriteOf(sk);
   if (!im) return drawChar(c, X, Y, pal, e.dir, frameOf(e), blink);
-  const col = e.moving ? 1 + Math.floor(((e.alt ? 1 : 0) + Math.min(e.t || 0, 0.999)) * 4) % 8 : 0;
-  ell(c, X + 8, Y + 19.3, 4.8, 1.5, 'rgba(10,20,30,.3)');
-  const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = false;
-  c.drawImage(im, col * 64, LPC_ROW[e.dir] * 64, 64, 64, X - 8, Y - 11.7, 32, 32);
-  c.imageSmoothingEnabled = sm;
+  // l'image de marche suit la distance parcourue : 8 images pour deux cases, sans glissement des pieds
+  const prog = e.moving ? Math.min(e.e != null ? e.e : e.t || 0, 0.999) : 0;
+  const col = e.moving ? 1 + Math.floor(((e.alt ? 1 : 0) + prog) * 4) % 8 : 0;
+  const fr = frameCanvas(im, sk, LPC_ROW[e.dir], col);
+  // ombre douce, un peu plus petite quand le pied est levé
+  const lift = e.moving ? Math.abs(Math.sin(((e.alt ? 1 : 0) + prog) * Math.PI)) : 0;
+  c.globalAlpha = 1 - lift * 0.15;
+  c.drawImage(shadowSprite(), X + 8 - 6.5 + lift * 0.6, Y + 17.6, 13 - lift * 1.2, 3.6);
+  c.globalAlpha = 1;
+  // respiration discrète à l'arrêt (ancrée aux pieds)
+  const h = e.moving ? 32 : 32 * (1 + Math.sin(E.t / 720 + (e.x || 0) * 1.7 + (e.y || 0)) * 0.012);
+  const sm = c.imageSmoothingEnabled, q = c.imageSmoothingQuality;
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  c.drawImage(fr, X - 8, Y + 19.3 - 31 * h / 32 - 0.7, 32, h);
+  c.imageSmoothingEnabled = sm; c.imageSmoothingQuality = q;
 }
 
 E.render = function (dt) {
   const ctx = E.ctx, S = E.S, sc = E.scene, p = E.player, t = E.t;
   const sw = sc.w * T, sh = sc.h * T;
-  let camX = sw <= VW ? (sw - VW) / 2 : Math.max(0, Math.min(sw - VW, p.rx + 8 - VW / 2));
-  let camY = sh <= VH ? (sh - VH) / 2 : Math.max(0, Math.min(sh - VH, p.ry + 8 - VH / 2));
+  // caméra qui suit en douceur, avec une légère avance dans le sens de la marche
+  const [ldx, ldy] = DIRS[p.dir], lead = p.moving ? 10 : 0;
+  const tx = p.rx + 8 + ldx * lead, ty = p.ry + 8 + ldy * lead;
+  if (!E.cam || E.cam.sc !== sc) E.cam = { sc, x: tx, y: ty };
+  const kf = 1 - Math.exp(-dt / 110);
+  E.cam.x += (tx - E.cam.x) * kf; E.cam.y += (ty - E.cam.y) * kf;
+  // le joueur ne sort jamais d'une zone centrale, même en courant
+  E.cam.x = Math.max(p.rx + 8 - 28, Math.min(p.rx + 8 + 28, E.cam.x));
+  E.cam.y = Math.max(p.ry + 8 - 22, Math.min(p.ry + 8 + 22, E.cam.y));
+  let camX = sw <= VW ? (sw - VW) / 2 : Math.max(0, Math.min(sw - VW, E.cam.x - VW / 2));
+  let camY = sh <= VH ? (sh - VH) / 2 : Math.max(0, Math.min(sh - VH, E.cam.y - VH / 2));
   const [sx, sy] = FX.offset(dt);
   camX += sx; camY += sy;
   const view = { x: camX, y: camY, w: VW, h: VH };
