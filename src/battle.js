@@ -68,7 +68,7 @@ Battle.nego = async function (propId, o = {}) {
   for (const m of moves) pp[m] = MOVES[m].pp + ((m === 'ecoute' || m === 'question') && sk >= 1 ? 1 : 0);
   let noLoan = false, promised = false, feeCut = false;
   const ask = ps.ask;
-  const floor0 = Math.round(ask * p.floor * (kaizo ? 1.03 : 1));
+  const floor0 = Math.round(ask * p.floor * (kaizo ? 1.03 : 1) * (ps.rumor ? 0.96 : 1)); // rumeur du café : vendeur pressé
   // plancher : par l'agent, sa confiance et l'effort sur ses honoraires le font baisser un peu
   const floor = () => via ? Math.round(floor0 * (1 - 0.01 * Math.max(0, G.trust(via) - 1)) - (feeCut ? ask * 0.015 : 0)) : floor0;
 

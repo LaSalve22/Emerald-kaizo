@@ -590,7 +590,8 @@ function drawTownOver(c, t, view) {
     c.drawImage(Town.cloud, cx - 128, cy - 64, 256, 128);
   }
   // mouettes
-  for (const g of GULLS) {
+  const noGull = E.env.weather === 'pluie' || lightAt(E.env.min).night > 0.5;
+  for (const g of noGull ? [] : GULLS) {
     const ph = (t * g.v / 100 + g.ph) % 1;
     const gx = view.x - 30 + ph * (view.w + 60), gy = view.y + 20 + g.ph * 18 + Math.sin(t / 700 + g.ph) * 8;
     const flap = Math.sin(t / 110 + g.ph * 3) > 0;
@@ -610,15 +611,162 @@ function drawTownOver(c, t, view) {
   }
   // lumière d'ambiance de la saison
   c.fillStyle = S.sky; c.fillRect(view.x, view.y, view.w, view.h);
+  drawAtmos(c, t, view);
+}
+
+// ---------- heure du jour, météo, éclairage de nuit ----------
+// E.env est tenu à jour par le jeu : { min: minutes depuis minuit, weather: 'clair'|'nuageux'|'pluie'|'brume' }
+const smooth = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+// nuit : 0 le jour, 1 en pleine nuit ; or : lumière dorée de fin de journée ; aube : rose du matin
+function lightAt(min) {
+  const m = ((min % 1440) + 1440) % 1440;
+  const night = m >= 720 ? smooth(1140, 1290, m) : 1 - smooth(330, 450, m);
+  const gold = smooth(1020, 1110, m) * (1 - smooth(1170, 1240, m));
+  const dawn = smooth(330, 400, m) * (1 - smooth(420, 500, m));
+  return { night, gold, dawn };
+}
+// halo chaud réutilisé (une seule image, dessinée en « lighter »)
+let GLOW = null;
+function glowSprite() {
+  if (GLOW) return GLOW;
+  GLOW = document.createElement('canvas'); GLOW.width = GLOW.height = 64;
+  const x = GLOW.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,214,140,.85)'); g.addColorStop(0.25, 'rgba(255,190,110,.42)'); g.addColorStop(1, 'rgba(255,170,80,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return GLOW;
+}
+let FOG = null;
+function fogSprite() {
+  if (FOG) return FOG;
+  FOG = document.createElement('canvas'); FOG.width = 256; FOG.height = 64;
+  const x = FOG.getContext('2d');
+  for (const [ox, oy, r] of [[60, 34, 34], [120, 30, 42], [190, 36, 36]]) {
+    const g = x.createRadialGradient(ox, oy, 0, ox, oy, r);
+    g.addColorStop(0, 'rgba(236,242,248,.55)'); g.addColorStop(1, 'rgba(236,242,248,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 64);
+  }
+  return FOG;
+}
+// fenêtres de toutes les façades, calculées une fois (mêmes positions que drawBuilding)
+let WINDOWS = null;
+function windowsList() {
+  if (WINDOWS) return WINDOWS;
+  WINDOWS = [];
+  const r = rnd(77);
+  for (const b of BUILDINGS) {
+    if (['phare', 'halle', 'garage', 'parking'].includes(b.style)) continue;
+    const wallRows = b.style === 'immeuble' ? b.h - 1 : b.style === 'eglise' ? 3 : 2;
+    const roofH = (b.h - wallRows) * T;
+    for (let row = 0; row < wallRows; row++) for (let col = 0; col < b.w; col++) {
+      if (col === b.door && row === wallRows - 1) continue;
+      if (col === b.door && row === wallRows - 2 && b.icon) continue;
+      if (b.style === 'eglise' && col % 2 !== 1) continue;
+      const wx = (b.x + col) * T, wy = b.y * T + roofH + row * T;
+      const w = b.style === 'modern' ? [wx + 1, wy + 2, 14, 12] : b.style === 'eglise' ? [wx + 5, wy + 3, 6, 10] : [wx + 4, wy + 3, 8, 9];
+      // chaque fenêtre s'allume à son heure (entre 18 h 40 et 21 h) ; un tiers reste éteint
+      WINDOWS.push({ r: w, on: 1120 + r() * 140, off: r() < 0.33, church: b.style === 'eglise' });
+    }
+  }
+  return WINDOWS;
+}
+function drawAtmos(c, t, view) {
+  if (FX.prefs.weather === false) return;
+  const env = E.env, L = E.light(env.min), wz = env.weather;
+  const rain = wz === 'pluie', vx = view.x, vy = view.y, vw = view.w, vh = view.h;
+  // brume matinale au-dessus du port, qui se dissipe vers 11 h
+  if (wz === 'brume' && !E.lowfx) {
+    const a = 1 - smooth(600, 690, env.min);
+    if (a > 0 && vy + vh > 26 * T) {
+      c.globalAlpha = a * 0.9; const f = fogSprite();
+      for (let i = 0; i < 9; i++) {
+        const fx = ((t / 120 + i * 190) % (MW * T + 400)) - 200, fy = 28 * T + (i % 4) * 44 + Math.sin(t / 3000 + i) * 6;
+        if (fx > vx - 300 && fx < vx + vw + 50) c.drawImage(f, fx, fy, 320, 80);
+      }
+      c.globalAlpha = 1;
+    }
+  }
+  // assombrissement (multiplication) : nuit bleutée, soir doré, ciel de pluie gris
+  let R = 255, Gc = 255, B = 255;
+  const mix = (r, g, b, k) => { R += (r - R) * k; Gc += (g - Gc) * k; B += (b - B) * k; };
+  if (L.dawn) mix(255, 214, 220, L.dawn * 0.5);
+  if (L.gold) mix(255, 196, 140, L.gold * 0.55);
+  if (rain || wz === 'nuageux') mix(196, 204, 216, rain ? 0.8 : 0.35);
+  if (L.night) mix(58, 72, 140, L.night * 0.92);
+  if (R < 254 || Gc < 254 || B < 254) {
+    c.save(); c.globalCompositeOperation = 'multiply';
+    c.fillStyle = `rgb(${R | 0},${Gc | 0},${B | 0})`; c.fillRect(vx, vy, vw, vh); c.restore();
+  }
+  // lumières : fenêtres, lampadaires, phare
+  const lit = L.night > 0.05 ? L.night : 0;
+  if (lit || L.gold > 0.6) {
+    const ws = windowsList(), m = env.min < 720 ? env.min + 1440 : env.min;
+    const gs = glowSprite();
+    for (const w of ws) {
+      const [x, y, ww, hh] = w.r;
+      if (w.off || x > vx + vw || x + ww < vx || y > vy + vh || y + hh < vy) continue;
+      // les fenêtres s'éteignent peu à peu après minuit
+      const k = smooth(w.on, w.on + 20, m) * (1 - smooth(w.on + 330, w.on + 360, m));
+      if (k <= 0) continue;
+      c.globalAlpha = k * 0.92; c.fillStyle = w.church ? '#ffcf7a' : '#ffd88a'; c.fillRect(x, y, ww, hh);
+      c.globalAlpha = k * 0.5; c.fillStyle = '#fff3c4'; c.fillRect(x + 1, y + 1, Math.max(1, ww / 3 | 0), Math.max(1, hh / 3 | 0));
+    }
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const w of ws) {
+      const [x, y, ww, hh] = w.r;
+      if (w.off || x > vx + vw + 20 || x + ww < vx - 20 || y > vy + vh + 20 || y + hh < vy - 20) continue;
+      const k = smooth(w.on, w.on + 20, m) * (1 - smooth(w.on + 330, w.on + 360, m)) * lit;
+      if (k <= 0.02) continue;
+      c.globalAlpha = k * 0.35; c.drawImage(gs, x + ww / 2 - 14, y + hh / 2 - 12, 28, 28);
+    }
+    if (lit) for (const d of DECOR) {
+      if (d.t !== 'lamp') continue;
+      const X = d.x * T + 8, Y = d.y * T + 2;
+      if (X < vx - 40 || X > vx + vw + 40 || Y < vy - 40 || Y > vy + vh + 50) continue;
+      const fl = 0.94 + Math.sin(t / 90 + d.x) * 0.03 + (rain ? Math.sin(t / 37 + d.y) * 0.03 : 0);
+      c.globalAlpha = lit * fl; c.drawImage(gs, X - 26, Y - 14, 52, 52);
+      c.globalAlpha = lit * 0.55 * fl; c.drawImage(gs, X - 14, Y + 6, 28, 18);
+    }
+    if (lit) {
+      const ph = BMAP.phare, lx = ph.x * T + ph.w * T / 2, ly = ph.y * T - 12;
+      if (lx > vx - 260 && lx < vx + vw + 260) {
+        const a = t / 1400, len = 230;
+        const g = c.createRadialGradient(lx, ly, 2, lx, ly, len);
+        g.addColorStop(0, 'rgba(255,240,170,.55)'); g.addColorStop(1, 'rgba(255,240,170,0)');
+        c.globalAlpha = lit; c.fillStyle = g; c.beginPath(); c.moveTo(lx, ly); c.arc(lx, ly, len, a - 0.2, a + 0.2); c.closePath(); c.fill();
+        c.drawImage(gs, lx - 20, ly - 20, 40, 40);
+      }
+    }
+    c.restore(); c.globalAlpha = 1;
+  }
+  // pluie : traits obliques calculés (aucune allocation par image), petites éclaboussures
+  if (rain) {
+    const n = E.lowfx ? 70 : 150, H = vh + 30;
+    c.strokeStyle = lit > 0.5 ? 'rgba(190,205,240,.45)' : 'rgba(225,235,250,.55)'; c.lineWidth = 0.7;
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const sx = (i * 97.3) % (vw + 40), sp = 0.16 + ((i * 37) % 10) / 100;
+      const yy = ((i * 53.7 + t * sp) % H) - 15, xx = sx - yy * 0.25 + ((vx * 0.6) % 40);
+      c.moveTo(vx + xx, vy + yy); c.lineTo(vx + xx - 1.6, vy + yy + 6);
+    }
+    c.stroke();
+    c.fillStyle = 'rgba(230,240,255,.5)';
+    for (let i = 0; i < n / 3; i++) {
+      const ph = ((t / 420 + i * 0.37) % 1);
+      if (ph > 0.25) continue;
+      const x = vx + (i * 71.3 + Math.floor(t / 420 + i * 0.37) * 31) % vw, y = vy + (i * 43.1 + Math.floor(t / 420 + i * 0.37) * 17) % vh;
+      c.fillRect(x - ph * 6, y, 1, 1); c.fillRect(x + ph * 6, y, 1, 1);
+    }
+  }
 }
 
 // ---------- particules ----------
 const PARTS = [];
-function spawn(p) { if (PARTS.length < 140) PARTS.push(Object.assign({ vx: 0, vy: 0, life: 1000, age: 0, size: 1 }, p)); }
+function spawn(p) { if (PARTS.length < (E.lowfx ? 60 : 140)) PARTS.push(Object.assign({ vx: 0, vy: 0, life: 1000, age: 0, size: 1 }, p)); }
 function updateParts(dt, view) {
   const season = Town.season;
   if (E.scene && E.scene.id === 'town') {
-    const kind = SEASONS[season].part;
+    // pas de papillons sous la pluie ni la nuit
+    const kind = (E.env.weather === 'pluie' || lightAt(E.env.min).night > 0.4) ? 'none' : SEASONS[season].part;
     if (kind === 'leaf' && Math.random() < dt * 0.004) spawn({ kind, x: view.x + Math.random() * view.w, y: view.y - 4, vx: 0.012, vy: 0.02, life: 6000, col: SEASONS.automne.tree[(Math.random() * 3) | 0] });
     if (kind === 'petal' && Math.random() < dt * 0.003) spawn({ kind, x: view.x + Math.random() * view.w, y: view.y - 4, vx: 0.015, vy: 0.016, life: 7000, col: '#ffc4dd' });
     if (kind === 'butterfly' && Math.random() < dt * 0.0006) spawn({ kind, x: view.x + Math.random() * view.w, y: view.y + Math.random() * view.h, vx: 0.01, vy: 0, life: 9000, col: ['#ffd23f', '#ff7eb6', '#ffffff'][(Math.random() * 3) | 0] });
@@ -650,9 +798,11 @@ function drawParts(c, t) {
 const E = {
   cv: null, ctx: null, S: 3, scene: null, t: 0, last: 0,
   player: { x: 5, y: 9, rx: 5 * T, ry: 9 * T, dir: 0, moving: false, t: 0, fx: 5, fy: 9, alt: 0, turn: 0, bumpCd: 0, pal: 'hero0' },
-  npcs: [], held: new Set(), order: [], forSale: new Set(),
+  npcs: [], pins: [], held: new Set(), order: [], forSale: new Set(),
+  env: { min: 600, weather: 'clair' }, lowfx: false,
   isBlocked: () => false, onDoor: null, onTalk: null, onStep: null, onLocation: null, onInspect: null,
 };
+E.light = lightAt;
 const DIRS = [[0, 1], [0, -1], [-1, 0], [1, 0]];
 const DIRKEYS = ['down', 'up', 'left', 'right'];
 
@@ -735,6 +885,36 @@ E.goTo = function (tx, ty, tries = 0) {
   if (goal.door) steps.push(goal.last);
   E.order = [];
   E.auto = { steps, face: goal.face, act: goal.act, run: steps.length > 9, tx, ty, t0: E.t, goal: [tx0, ty0], tries };
+  return true;
+};
+// chemin de case en case pour un PNJ (sans passer par les portes ; les passants ne bloquent pas le calcul)
+E.path = function (fx, fy, tx, ty) {
+  const sc = E.scene, W = sc.w;
+  if (fx === tx && fy === ty) return [];
+  const start = fy * W + fx, goal = ty * W + tx, prev = new Map([[start, -1]]), q = [start];
+  for (let qi = 0; qi < q.length && qi < 4000; qi++) {
+    const cur = q[qi];
+    if (cur === goal) break;
+    const cx = cur % W, cy = (cur / W) | 0;
+    for (let d = 0; d < 4; d++) {
+      const nx = cx + DIRS[d][0], ny = cy + DIRS[d][1], key = ny * W + nx;
+      if (prev.has(key) || sc.isSolid(nx, ny) || sc.door(nx, ny, 1)) continue;
+      prev.set(key, cur); q.push(key);
+    }
+  }
+  if (!prev.has(goal)) return null;
+  const steps = [];
+  for (let k = goal; prev.get(k) !== -1; k = prev.get(k)) {
+    const pk = prev.get(k), dx = (k % W) - (pk % W), dy = ((k / W) | 0) - ((pk / W) | 0);
+    steps.unshift(DIRS.findIndex(v => v[0] === dx && v[1] === dy));
+  }
+  return steps;
+};
+// envoie un PNJ vers une case ; il y marche tout seul, puis flâne autour
+E.sendNpc = function (n, tx, ty) {
+  const steps = E.path(n.x, n.y, tx, ty);
+  if (!steps) return false;
+  n.route = steps; n.goal = [tx, ty]; n.wait = 0;
   return true;
 };
 const wantKey = () => E.order[E.order.length - 1] || (E.auto && E.auto.steps.length ? DIRKEYS[E.auto.steps[0]] : null);
@@ -828,6 +1008,17 @@ E.update = function (dt) {
       n.t += dt / (n.dur || 260);
       if (n.t >= 1) { n.moving = false; n.e = 0; n.rx = n.x * T; n.ry = n.y * T; }
       else { const e = n.e = n.t * n.t * (3 - 2 * n.t); n.rx = (n.fx + (n.x - n.fx) * e) * T; n.ry = (n.fy + (n.y - n.fy) * e) * T; }
+    } else if (n.route && n.route.length && !busy) {
+      // routine : un pas vers la destination ; si quelqu'un barre la route, on patiente puis on recalcule
+      const d = n.route[0], nx = n.x + DIRS[d][0], ny = n.y + DIRS[d][1];
+      if (E.solid(nx, ny) || (p.x === nx && p.y === ny)) {
+        n.wait += dt;
+        if (n.wait > 900) { n.wait = 0; if (!E.sendNpc(n, n.goal[0], n.goal[1])) n.route = null; }
+      } else {
+        n.route.shift(); n.dir = d; n.wait = 0;
+        Object.assign(n, { fx: n.x, fy: n.y, x: nx, y: ny, moving: true, t: 0, alt: n.alt ^ 1, dur: 300 });
+        if (!n.route.length) { n.hx = nx; n.hy = ny; n.route = null; n.onArrive && n.onArrive(n); }
+      }
     } else if (n.wander && !busy && Math.random() < dt * 0.0006) {
       const d = (Math.random() * 4) | 0; const [dx, dy] = DIRS[d];
       const nx = n.x + dx, ny = n.y + dy;
@@ -857,10 +1048,19 @@ function frameOf(e) { return e.moving ? (e.t < 0.5 ? (e.alt ? 1 : 2) : 0) : 0; }
 // Tant que l'image n'est pas chargée (ou si elle manque), on dessine la silhouette vectorielle.
 const SPRITES = {};
 const LPC_ROW = [2, 0, 1, 3]; // nos directions bas/haut/gauche/droite -> lignes LPC
-setTimeout(() => Object.keys(PALS).forEach(k => k !== 'me' && spriteOf(k)), 0);
+// chargement progressif : d'abord les héros et les habitants, le reste quand le navigateur souffle
+setTimeout(() => {
+  ['hero0', 'hero1', 'hero2', 'dame', 'ado', 'vieux', 'fille', 'vendeur'].forEach(k => PALS[k] && spriteOf(k));
+  const rest = Object.keys(PALS).filter(k => k !== 'me' && !SPRITES[k]);
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
+  const next = () => { const k = rest.shift(); if (!k) return; spriteOf(k); idle(next); };
+  idle(next);
+  // décors des lieux (cafés, notaire…) préchargés en tâche de fond
+  ['place', 'cafe', 'rue', 'salon', 'notaire', 'chantier', 'salins'].forEach((k, i) => setTimeout(() => { const im = new Image(); im.decoding = 'async'; im.src = 'assets/bg/' + k + '.webp'; }, 1500 + i * 400));
+}, 0);
 function spriteOf(key) {
   let im = SPRITES[key];
-  if (!im) { im = SPRITES[key] = new Image(); im.src = 'assets/chars/' + key + '.png'; }
+  if (!im) { im = SPRITES[key] = new Image(); im.decoding = 'async'; im.src = 'assets/chars/' + key + '.png'; }
   return im.complete && im.naturalWidth ? im : null;
 }
 // Chaque image utilisée est agrandie une fois au plus proche voisin (pixels nets) puis dessinée
@@ -972,6 +1172,14 @@ E.render = function (dt) {
       ctx.fillText(ch, bx, by);
     }
   }
+  // repères d'événements de quartier (rumeur au café, nouveau panneau)
+  if (sc.id === 'town' && E.pins) for (const pin of E.pins) {
+    const bx = pin.x * T + 8, by = pin.y * T + 2 + Math.sin(t / 180) * 1.5;
+    ctx.fillStyle = '#f2c94c'; ctx.strokeStyle = '#2d3b55'; ctx.lineWidth = 0.8;
+    rrect(ctx, bx - 5, by - 5, 10, 10, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2d3b55'; ctx.font = 'bold 8px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('!', bx, by + 0.5);
+  }
   // effets au-dessus : particules, nuages, ambiance
   drawParts(ctx, t);
   sc.over && sc.over(ctx, t, view);
@@ -995,10 +1203,31 @@ E.loop = function (now) {
   E.last = now; E.t += dt;
   FX.pollPad(k => window.press && window.press(k), k => window.release && window.release(k));
   E.update(dt);
+  E.onFrame && E.onFrame(dt);
   updateParts(dt, E.view ? { x: E.view.x, y: E.view.y, w: VW, h: VH } : { x: 0, y: 0, w: VW, h: VH });
+  const r0 = performance.now();
   E.render(dt);
+  perf(dt, performance.now() - r0);
   requestAnimationFrame(E.loop);
 };
+
+// mesure des performances : compteur (?fps dans l'adresse) et allègement automatique des effets
+const PERF = { n: 0, acc: 0, ren: 0, low: 0, fps: 60, el: null };
+function perf(dt, ren) {
+  PERF.n++; PERF.acc += dt; PERF.ren += ren;
+  if (PERF.acc < 1000) return;
+  PERF.fps = PERF.n * 1000 / PERF.acc;
+  const ms = PERF.ms = PERF.ren / PERF.n;
+  // sous 40 images/s pendant 3 s d'affilée (onglet visible) : moins de particules, pas de brume
+  if (!document.hidden && PERF.fps < 40) { if (++PERF.low >= 3 && !E.lowfx) E.lowfx = true; } else PERF.low = 0;
+  if (E.showFps) {
+    if (!PERF.el) { PERF.el = document.createElement('div'); PERF.el.className = 'fps'; document.body.appendChild(PERF.el); }
+    PERF.el.textContent = `${PERF.fps.toFixed(0)} i/s · rendu ${ms.toFixed(1)} ms${E.lowfx ? ' · éco' : ''}`;
+  }
+  PERF.n = 0; PERF.acc = 0; PERF.ren = 0;
+}
+E.perf = PERF;
+E.showFps = /[?&]fps\b/.test(location.search);
 
 E.addNpc = function (o) {
   const n = Object.assign({ dir: 0, alt: 0, moving: false, wander: 0, t: 0 }, o);

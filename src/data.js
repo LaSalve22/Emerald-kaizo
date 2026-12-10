@@ -322,3 +322,33 @@ const TIPS = [
   ['M. Navarro', 'vendeur', "Aux Salins, tout le monde cherche une place de parking. Un box, ça se revend toujours."],
   ['Mme Fourcade', 'dame', "On dit que M. Recours, rue des Lilas, attaque tous les permis du quartier. Méfie-toi des voisins !"],
 ];
+
+// ---------- routines des habitants (lot 3) ----------
+// Chaque créneau : [heure de début en minutes, bâtiment devant lequel se tenir, décalage en cases, activité].
+// L'activité 'maison' : le PNJ rentre et disparaît derrière sa porte. Les répliques dépendent de l'activité.
+const ROUTINES = [
+  { name: 'Mme Fourcade', pal: 'dame', tips: [0, 5], slots: [[0, 's_a', 0, 'maison'], [450, 'halle', -1, 'marché'], [690, 'boulangerie', 1, 'pain'], [840, 'cafe', -2, 'place'], [1110, 's_a', 0, 'maison']] },
+  { name: 'Théo', pal: 'ado', tips: [1], slots: [[0, 's_b', 0, 'maison'], [500, 'boulangerie', -1, 'pain'], [630, 'cafe', 1, 'café'], [900, 'capitainerie', 0, 'quai'], [1200, 's_b', 0, 'maison']] },
+  { name: 'M. Aubert', pal: 'vieux', tips: [2], slots: [[0, 's_c', 0, 'maison'], [480, 'mairie', 2, 'mairie'], [720, 'cafe', 2, 'café'], [960, 'eglise', -3, 'église'], [1170, 's_c', 0, 'maison']] },
+  { name: 'Inès', pal: 'fille', tips: [3], slots: [[0, 's_d', 0, 'maison'], [460, 'capitainerie', 2, 'quai'], [780, 'cafe', 0, 'café'], [1020, 's_g', 1, 'plage'], [1290, 'capitainerie', -1, 'quai'], [1410, 's_d', 0, 'maison']] },
+  { name: 'M. Navarro', pal: 'vendeur', tips: [4], slots: [[0, 's_e', 0, 'maison'], [480, 'p_box', 0, 'parking'], [720, 'halle', 2, 'marché'], [1000, 'p_local', 0, 'rue Neuve'], [1200, 's_e', 0, 'maison']] },
+];
+const ROUTINE_LINES = {
+  'marché': ["Les tomates ont pris vingt centimes. Tout augmente, sauf ma retraite !", "Au marché, on apprend plus sur le quartier qu'à la mairie."],
+  'pain': ["La boulangère m'a gardé une tradition. Faut arriver avant midi, sinon plus rien.", "Ça sent bon le pain chaud, hein ?"],
+  'place': ["Je m'assois toujours ici l'après-midi. On voit tout le monde passer.", "La fontaine, c'est le cœur de Sainte-Ondine."],
+  'café': ["Le patron du café sait tout avant tout le monde. Écoute les rumeurs !", "Un petit noir et les nouvelles du port, c'est ma routine."],
+  'quai': ["Les bateaux rentrent vers six heures. Après, le quai se vide.", "Le soir, avec le phare, le port est magnifique."],
+  'mairie': ["J'attends mon rendez-vous à l'urbanisme. Ils sont lents mais ils sont là.", "Un permis de construire, ici, c'est deux mois si tout va bien."],
+  'église': ["L'église est classée. Les façades autour aussi, ou presque.", "Mon grand-père a refait la toiture du clocher, en 1962."],
+  'plage': ["Fin de journée à la plage, rien de mieux.", "Les maisons du front de mer ne se vendent jamais. Ou alors en famille."],
+  'parking': ["Je regarde si un box s'est libéré. Ça part en une journée ici.", "Un box à 15 000 €, loué 90 € par mois : fais le calcul."],
+  'rue Neuve': ["Le local de la rue Neuve est vide depuis des mois. Dommage, l'emplacement est bon.", "La rue Neuve, c'est l'avenir des Salins, crois-moi."],
+};
+const NIGHT_LINES = ["Il se fait tard ! Je rentre, demain on se lève tôt.", "Le port la nuit, c'est calme. Juste le phare et les mouettes endormies."];
+// rumeurs à conséquence : {b} = nom court du bien, {s} = nom du vendeur
+const RUMEURS_BIENS = [
+  "Tu savais ? Chez {s}, c'est le divorce. Il paraît que « {b} » doit se vendre vite, quitte à lâcher du prix.",
+  "Chez {s}, on part en maison de retraite le mois prochain. La famille veut vendre « {b} » sans traîner.",
+  "On dit que {s} a déjà signé pour un achat à Montpellier. Pour « {b} », c'est pressé !",
+];

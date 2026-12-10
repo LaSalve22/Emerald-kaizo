@@ -17,6 +17,7 @@ G.newState = (name, look, mode) => ({
   contacts: {}, missions: { m1: 'active' }, props: {}, timers: [], journal: [], flags: {}, market: 1, rateBase: 0.05,
   pos: { x: 5, y: 9, dir: 0 }, gen: {}, genN: 0, lastQuiz: -99,
   xp: 0, lvl: 1, sp: 0, skills: {}, badges: {}, mem: {}, talk: [], stats: { bestDisc: 0, viaAgent: 0, fees: 0, profit: 0, grades: [] },
+  min: 480, ev: null,
 });
 
 G.initProps = () => {
@@ -36,6 +37,8 @@ G.initProps = () => {
 G.migrate = () => {
   const s = G.s;
   G.ensureCareer();
+  if (typeof s.min !== 'number') s.min = 480;
+  if (s.ev === undefined) s.ev = null;
   if ((s.v || 1) >= 2) return;
   s.v = 2;
   for (const id of Object.keys(PROPS)) if (!s.props[id]) {
@@ -145,7 +148,8 @@ G.grade = (b, pr, o) => {
 G.hud = () => {
   if (!G.s || !UI.hudEl) return;
   E.setSeason(seasonOf(dateOf(G.s.day).getMonth()));
-  UI.hudEl.innerHTML = `<span>${esc(dateStr(G.s.day))}</span><span class="${G.s.cash < 0 ? 'neg' : ''}">${eur(G.s.cash)}</span>`;
+  E.env.min = G.s.min; E.env.weather = G.weather();
+  UI.hudEl.innerHTML = `<span>${esc(dateStr(G.s.day))} · <b class="clk">${G.clock()}</b> ${WEATHER_ICON[E.env.weather]}</span><span class="${G.s.cash < 0 ? 'neg' : ''}">${eur(G.s.cash)}</span>`;
   const m = G.s.missions, mid = Object.keys(MISSIONS).find(k => m[k] === 'active');
   if (typeof advice === 'function') UI.setQuest(mid ? MISSIONS[mid].title : 'Marchand de biens', mid === 'm1' ? MISSIONS.m1.desc : advice().split('. ')[0].replace(/ : .*$/, ''));
 };
@@ -217,12 +221,13 @@ G.checkMissions = () => {
 // ---------- temps ----------
 G.advance = async (n, o = {}) => {
   for (let i = 0; i < n; i++) {
-    G.s.day++;
+    G.s.day++; G.s.min = 480;
     G.hud();
     const ev = await G.tick();
     if (G.s.over) return;
     if (o.untilEvent && ev) break;
   }
+  if (typeof onNewDay === 'function') onNewDay();
   G.save();
 };
 
@@ -247,7 +252,53 @@ G.tick = async () => {
     if (ps.status === 'travaux') ev += await G.chantierDay(id);
     if (ps.o && ['travaux', 'detenu', 'vente'].includes(ps.status)) ev += await G.salesDay(id);
   }
+  G.quartier();
   return ev;
+};
+
+// ---------- heure, météo, vie de quartier (lot 3) ----------
+const WEATHER_ICON = { clair: '☀', nuageux: '☁', pluie: '☂', brume: '≋' };
+const WEATHER_LABEL = { clair: 'Grand soleil', nuageux: 'Ciel voilé', pluie: 'Pluie', brume: 'Brume sur le port' };
+G.clock = (m = G.s.min) => { const h = Math.floor(m / 60) % 24, mm = Math.floor(m % 60 / 10) * 10; return `${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`; };
+// la météo ne dépend que du jour (et de la saison) : la recharger donne la même
+G.weather = (day = G.s.day) => {
+  const se = seasonOf(dateOf(day).getMonth()), r = rnd(day * 7919 + 13);
+  r(); const x = r();
+  const p = { hiver: [0.3, 0.2, 0.25], printemps: [0.18, 0.12, 0.25], ete: [0.07, 0.08, 0.15], automne: [0.3, 0.18, 0.25] }[se];
+  return x < p[0] ? 'pluie' : x < p[0] + p[1] ? 'brume' : x < p[0] + p[1] + p[2] ? 'nuageux' : 'clair';
+};
+// un événement de quartier au plus par jour : rumeur au café, panneau « À vendre », vide-maison
+G.quartier = (force) => {
+  const s = G.s;
+  if (s.ev && s.day - s.ev.day >= (s.ev.kind === 'vide' ? 1 : 3)) s.ev = null;
+  if (s.ev || s.day < 3) return null;
+  const r = Math.random();
+  if (!force && r > 0.22) return null;
+  const kind = force || (r < 0.1 ? 'rumeur' : r < 0.16 ? 'vide' : 'panneau');
+  if (kind === 'rumeur') {
+    const ids = Object.keys(s.props).filter(id => s.props[id].status === 'listed' && !s.props[id].rumor && PDEF(id));
+    if (!ids.length) return null;
+    s.ev = { day: s.day, kind, id: ids[(Math.random() * ids.length) | 0], heard: false, line: (Math.random() * RUMEURS_BIENS.length) | 0 };
+  } else if (kind === 'panneau') {
+    const ids = Object.keys(s.props).filter(id => s.props[id].status === 'listed' && s.day - (s.props[id].listedDay || 0) <= 7 && PDEF(id));
+    if (!ids.length) return null;
+    s.ev = { day: s.day, kind, id: ids[0] };
+  } else {
+    const spots = ['s_b', 's_c', 's_f', 's_g', 'p_four'];
+    s.ev = { day: s.day, kind, b: spots[(Math.random() * spots.length) | 0], done: false };
+  }
+  return s.ev;
+};
+G.hearRumor = () => {
+  const ev = G.s.ev;
+  if (!ev || ev.kind !== 'rumeur' || ev.heard) return null;
+  const ps = G.s.props[ev.id], p = PDEF(ev.id);
+  if (!ps || ps.status !== 'listed') { G.s.ev = null; return null; }
+  ev.heard = true; ps.rumor = true;
+  const t = RUMEURS_BIENS[ev.line].replace('{s}', p.seller.name).replace('{b}', p.short);
+  G.log(`Rumeur au café : « ${p.short} » doit se vendre vite (vendeur pressé, plancher plus bas).`);
+  G.xp(10, 'rumeur');
+  return t;
 };
 
 G.monthly = async () => {

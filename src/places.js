@@ -109,7 +109,12 @@ const PLACES = {
     G.met('nadia') && { label: 'Monter un dossier bancaire avec Nadia', fn: async () => { const id = await pickProp('Quel dossier ?', finPending); if (id) await G.requestFin(id, 'nadia'); } },
     G.met('lea') && { label: 'Commander des plans à Léa', fn: () => orderPrereq('lea', 10) },
     G.met('paul') && { label: 'Commander un bornage à Paul', fn: () => orderPrereq('paul', 15) },
-    { label: 'Prendre un café et écouter les rumeurs (1 €)', fn: async () => { G.s.cash -= 1; G.hud(); await UI.say('Le patron', RUMEURS[(Math.random() * RUMEURS.length) | 0]()); } },
+    { label: 'Prendre un café et écouter les rumeurs (1 €)', note: G.s.ev && G.s.ev.kind === 'rumeur' && !G.s.ev.heard ? 'ça chuchote au comptoir…' : null, fn: async () => {
+      G.s.cash -= 1; G.hud();
+      const r = G.hearRumor();
+      if (r) { await UI.say('Le patron', r, { mood: 'happy' }); E.pins = []; UI.toast('Noté au journal : vendeur pressé'); return; }
+      await UI.say('Le patron', RUMEURS[(Math.random() * RUMEURS.length) | 0]());
+    } },
   ]),
 
   banque: () => menu("Crédit d'Oriane. Moquette épaisse, plantes vertes en plastique.", 'Bertrand Prudent', () => [
@@ -763,6 +768,7 @@ async function panelCarte() {
 
 async function panelOptions() {
   const P = FX.prefs;
+  if (P.weather === undefined) P.weather = true;
   const seg = (k, vals) => `<div class="seg">${vals.map(([v, l]) => `<button data-f data-k2="${k}" data-v="${v}" class="${String(P[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   await UI.panel('Options', `<div class="sim">
     <div class="row"><span class="lab">Vibrations</span>${seg('vib', [[true, 'Oui'], [false, 'Non']])}</div>
@@ -770,6 +776,7 @@ async function panelOptions() {
     <div class="row"><span class="lab">Vitesse du texte</span>${seg('text', [['lent', 'Lente'], ['normal', 'Normale'], ['rapide', 'Rapide']])}</div>
     <div class="row"><span class="lab">Taille du texte</span>${seg('big', [[false, 'Normale'], [true, 'Grande']])}</div>
     <div class="row"><span class="lab">Toucher la carte pour aller</span>${seg('tap', [[true, 'Oui'], [false, 'Non']])}</div>
+    <div class="row"><span class="lab">Météo et nuit</span>${seg('weather', [[true, 'Oui'], [false, 'Non']])}</div>
     <div class="row"><span class="lab">Son</span>${seg('mute', [[false, 'Activé'], [true, 'Coupé']])}</div>
     ${[['mus', 'Musique'], ['amb', 'Ambiance'], ['sfx', 'Effets'], ['voc', 'Voix (bips)']].map(([k, l]) => `<div class="row"><span class="lab">${l}</span><input type="range" class="vol" data-f data-vol="${k}" min="0" max="100" step="5" value="${Math.round(P[k] * 100)}" aria-label="${l}"></div>`).join('')}</div>
     <p class="muted">Musique et sons sont créés en direct par le jeu. Sur iPhone, le son démarre au premier toucher et joue même en mode silencieux : utilise « Son : Coupé » pour le couper.</p>
@@ -795,12 +802,95 @@ function applyTextSize() { document.documentElement.classList.toggle('bigtext', 
 applyTextSize();
 
 // ---------- PNJ ----------
+// Les habitants suivent une routine (ROUTINES, data.js) : marché le matin, café, quai le soir, maison la nuit.
+const Town3 = { lastMin: -1, lastTen: -1 };
+// case libre la plus proche devant un bâtiment (les décalages peuvent tomber sur un banc ou un arbre)
+function freeNear(tx, ty) {
+  const sc = Town.scene();
+  for (let r = 0; r < 5; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+    const x = tx + dx, y = ty + dy;
+    if (!sc.isSolid(x, y) && !sc.door(x, y, 1)) return [x, y];
+  }
+  return [tx, ty];
+}
+function spotOf(bid, off) { const b = BMAP[bid]; return freeNear(b.x + b.door + off, b.y + b.h); }
+const slotAt = (R, m) => { let k = 0; R.slots.forEach((sl, i) => { if (m >= sl[0]) k = i; }); return k; };
 function spawnTownsfolk() {
   E.npcs.length = 0;
-  [[8, 10, 0], [30, 10, 1], [15, 21, 2], [35, 29, 5], [58, 20, 3], [66, 29, 4]].forEach(([x, y, t]) => E.addNpc({ x, y, pal: TIPS[t][1], tip: t, wander: 2 }));
+  const m = G.s.min;
+  ROUTINES.forEach((R, ri) => {
+    const k = slotAt(R, m), [, bid, off, act] = R.slots[k], [x, y] = spotOf(bid, off);
+    E.addNpc({ x, y, pal: R.pal, tip: R.tips[0], ri, slot: k, act, wander: act === 'maison' ? 0 : 1, visible: act !== 'maison', dir: 0 });
+  });
   if (G.s.flags.hugoMet) spawnHugo();
+  spawnEventNpc();
+  Town3.lastMin = Math.floor(m);
 }
 function spawnHugo() { E.addNpc({ id: 'hugo', x: 23, y: 22, pal: 'hugo', dir: 0 }); }
+// à chaque changement de créneau, le PNJ part à pied vers sa nouvelle place
+function updateRoutines() {
+  const m = G.s.min;
+  for (const n of E.npcs) {
+    if (n.ri == null) continue;
+    const R = ROUTINES[n.ri], k = slotAt(R, m);
+    if (k === n.slot) continue;
+    const [, bid, off, act] = R.slots[k], [tx, ty] = spotOf(bid, off);
+    n.slot = k; n.act = act; n.wander = 0;
+    if (n.visible === false) { // sort de chez lui
+      const [hx, hy] = spotOf(R.slots[0][1], 0);
+      Object.assign(n, { x: hx, y: hy, rx: hx * T, ry: hy * T, fx: hx, fy: hy, hx, hy, visible: true });
+    }
+    n.onArrive = act === 'maison' ? nn => { nn.visible = false; } : nn => { nn.wander = 1; };
+    if (!E.sendNpc(n, tx, ty)) Object.assign(n, { x: tx, y: ty, rx: tx * T, ry: ty * T, hx: tx, hy: ty, visible: act !== 'maison', wander: 1 });
+  }
+}
+// PNJ et repères des événements de quartier
+function spawnEventNpc() {
+  const ev = G.s.ev;
+  E.npcs = E.npcs.filter(n => n.id !== 'vide');
+  E.pins = [];
+  if (!ev) return;
+  if (ev.kind === 'vide' && !ev.done) {
+    const [x, y] = spotOf(ev.b, 1);
+    E.addNpc({ id: 'vide', x, y, pal: 'dame', dir: 0, mark: true });
+  }
+  if (ev.kind === 'rumeur' && !ev.heard) { const b = BMAP.cafe; E.pins.push({ x: b.x + b.door, y: b.y + b.h - 2 }); }
+  if (ev.kind === 'panneau') { const b = BMAP[PDEF(ev.id).building]; if (b) E.pins.push({ x: b.x + b.door, y: b.y + b.h - 2 }); }
+}
+function onNewDay() {
+  Town3.lastMin = -1;
+  if (!E.scene || E.scene.id !== 'town') return;
+  const had = E.pins && E.pins.length || E.npcs.some(n => n.id === 'vide');
+  spawnEventNpc();
+  const ev = G.s.ev;
+  if (ev && ev.day === G.s.day && !had) UI.toast(ev.kind === 'vide' ? `Vide-maison devant ${BMAP[ev.b].name}` : ev.kind === 'panneau' ? `Nouveau panneau « À vendre » : ${PDEF(ev.id).short}` : 'Ça chuchote au Café du Commerce…');
+}
+// horloge : 1 minute de jeu toutes les 0,4 s passées en ville (rien ne bouge pendant un dialogue ou un menu)
+function clockFrame(dt) {
+  const s = G.s;
+  if (!s || s.over || !E.scene || E.scene.id !== 'town' || E.isBlocked() || document.hidden || UI.screen.querySelector('.title')) return;
+  s.min = Math.min(1439, s.min + dt / 400);
+  E.env.min = s.min;
+  const mi = Math.floor(s.min);
+  if (mi !== Town3.lastMin) { Town3.lastMin = mi; updateRoutines(); }
+  const ten = Math.floor(s.min / 10);
+  if (ten !== Town3.lastTen) { Town3.lastTen = ten; G.hud(); }
+  if (s.min >= 1320 && s.sleepAsk !== s.day) { s.sleepAsk = s.day; G.run(bedtime); }
+}
+async function bedtime() {
+  await UI.say('Marc Taurel', `(SMS) Il est ${G.clock()}. Un bon marchand de biens, ça dort aussi ! Demain, les agences ouvrent à 9 h.`);
+  const i = await UI.choose('Rentrer dormir ?', [{ label: 'Rentrer à la coloc', note: 'jour suivant, 8 h' }, { label: 'Encore un peu', note: "l'horloge s'arrête à minuit" }]);
+  if (i !== 0) return;
+  await goToSleep();
+}
+async function goToSleep() {
+  const h = BMAP.home;
+  await E.transition(() => { E.setScene(Town.scene(), h.x + h.door, h.y + h.h, 0, E.npcs); });
+  await G.advance(1);
+  spawnTownsfolk();
+  UI.toast(`Nouveau jour · ${WEATHER_LABEL[G.weather()]}`);
+}
 
 async function talk(n) {
   if (n.id === 'hugo') {
@@ -812,8 +902,44 @@ async function talk(n) {
     else { G.remember('hugo', 'losses', (G.recall('hugo', 'losses') || 0) + 1); await UI.say('Hugo Lacombe', 'Les cafés sont pour toi !'); }
     return;
   }
+  if (n.id === 'vide') return videMaison(n);
+  const R = n.ri != null ? ROUTINES[n.ri] : null;
+  if (R) {
+    // la réplique dépend de l'heure et du lieu ; sinon un conseil du quartier
+    const night = E.light(G.s.min).night > 0.5;
+    const pool = night ? NIGHT_LINES : ROUTINE_LINES[n.act] || [];
+    n.said = (n.said || 0) + 1;
+    if (pool.length && n.said % 2 === 1) return UI.say(R.name, pool[(n.said >> 1) % pool.length]);
+    const tip = TIPS[R.tips[(n.said >> 1) % R.tips.length]];
+    return UI.say(R.name, tip[2]);
+  }
   const t = TIPS[n.tip];
   await UI.say(t[0], t[2]);
+}
+async function videMaison(n) {
+  const ev = G.s.ev;
+  if (!ev || ev.done) return UI.say('Mme Castel', 'Tout est parti ! Merci, et bonne chance pour vos projets.');
+  await UI.say('Mme Castel', `Vide-maison ! On débarrasse avant de mettre la maison en vente. Cadres, outils, vieux dossiers… tout doit partir.`);
+  const i = await UI.choose('Que fais-tu ?', [{ label: 'Chiner un peu (10 €)', tags: [['+', 'tuyau ou contact'], ['+', 'XP']] }, { label: 'Juste discuter', tags: [['+', 'XP']] }, 'Passer mon chemin'], { who: 'Mme Castel' });
+  if (i === 2 || i < 0) return;
+  ev.done = true; n.mark = false;
+  if (i === 0) {
+    G.pay(10, 'Vide-maison');
+    const met = Object.keys(G.s.contacts).filter(k => G.trust(k) > 0 && G.trust(k) < 5 && !['marc', 'sophie'].includes(k));
+    if (met.length && Math.random() < 0.5) {
+      const k = met[(Math.random() * met.length) | 0];
+      G.addTrust(k, 1);
+      await UI.say('Mme Castel', `Vous connaissez ${CONTACTS[k].name} ? C'est un ami de la famille. Je lui dirai que vous êtes quelqu'un de bien.`, { mood: 'happy' });
+      G.log(`Vide-maison : confiance de ${CONTACTS[k].name} +1.`);
+    } else {
+      await UI.say('Mme Castel', "Tenez, l'ancien acte de vente de mon père, avec le prix de 1998 et les surfaces. Ça peut servir pour vos estimations, non ?", { mood: 'happy' });
+      G.log('Vide-maison : un vieil acte de vente, utile pour comparer les prix au m² (DVF).');
+    }
+    G.xp(20, 'vide-maison');
+  } else {
+    await UI.say('Mme Castel', "La maison ? On la confiera sûrement à une agence. Mais si vous repassez avec une offre sérieuse, qui sait…");
+    G.xp(10, 'vide-maison');
+  }
 }
 
 // ---------- titre, démarrage ----------
@@ -826,12 +952,15 @@ function startWorld() {
   E.isBlocked = () => UI.active() || G.busy > 0;
   E.onDoor = id => G.run(async () => {
     if (id === 'exit') return endVisit();
+    G.s.min = Math.min(1439, G.s.min + 15); G.hud();
     UI.scene(sceneFor(id));
     try { await ((BMAP[id].noEnter || !id.startsWith('p_') && !id.startsWith('s_')) ? (PLACES[id] ? PLACES[id]() : UI.say(null, BMAP[id].name)) : propDoor(id)); }
     finally { UI.scene(null); }
   });
   E.onTalk = n => G.run(() => n.id === 'seller' ? sellerTalk() : talk(n));
   E.onLocation = label => { if (UI.locEl.textContent !== label) { UI.locEl.textContent = label; UI.locEl.classList.toggle('on', !!label); } };
+  E.onFrame = clockFrame;
+  E.env.min = s.min; E.env.weather = G.weather();
   G.hud(); G.refreshSigns();
   document.getElementById('hud').hidden = false;
 }
@@ -854,12 +983,21 @@ async function titleScreen() {
   // la partie jouée en dernier en premier
   used.sort((a, b) => (slots[b - 1].savedAt || 0) - (slots[a - 1].savedAt || 0));
   const el = document.createElement('div');
-  el.className = 'title';
+  el.className = 'title anim';
   const touch = matchMedia('(pointer: coarse)').matches;
-  el.innerHTML = `<div class="logo"><small>${REGION}</small><h1>Marchand de Biens</h1><p>Édition Émeraude</p></div>
-    <div class="tbtn">${used.map(n => { const v = slots[n - 1]; return `<button data-a="cont" data-s="${n}">${used.length > 1 ? `<small>Partie ${n}</small>` : ''}Continuer : ${esc(v.name)}, ${esc(dateShort(v.day))}</button>`; }).join('')}<button data-a="new">Nouvelle partie</button></div>
+  // carte « Continuer » pour la dernière partie jouée, les autres emplacements en plus petit
+  const card = n => {
+    const v = slots[n - 1], biens = Object.values(v.props || {}).filter(ps => ps.o && ['detenu', 'travaux', 'vente'].includes(ps.status)).length;
+    return `<button data-a="cont" data-s="${n}" class="tcard"><small>Continuer${used.length > 1 ? ` · partie ${n}` : ''}</small>
+      <b>${esc(v.name)}</b><span class="tsub">${esc(TITLES[Math.min(TITLES.length - 1, (v.lvl || 1) - 1)])} · niveau ${v.lvl || 1}</span>
+      <span class="tst"><i>${esc(dateShort(v.day))}</i><i>${eur(v.cash)}</i><i>${biens} bien${biens > 1 ? 's' : ''}</i></span></button>`;
+  };
+  el.innerHTML = `<div class="tbg"><canvas class="tcv"></canvas></div><div class="tnight"></div>
+    <div class="logo"><small>${REGION}</small><h1>Marchand de Biens</h1><p>Édition Émeraude</p></div>
+    <div class="tbtn">${used.map((n, i) => { const v = slots[n - 1]; return i === 0 ? card(n) : `<button data-a="cont" data-s="${n}"><small>Partie ${n}</small>Continuer : ${esc(v.name)}, ${esc(dateShort(v.day))}</button>`; }).join('')}<button data-a="new">Nouvelle partie</button></div>
     <p class="hint">${touch ? 'Croix ou toucher la carte pour bouger · A : agir · B : retour · MENU' : 'Flèches ou ZQSD pour bouger · Espace : A · Échap : B · M : menu'}</p>`;
   UI.screen.appendChild(el);
+  const stopAnim = titleAnim(el);
   const choice = await new Promise(res => {
     el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => res(b)));
     const btns = [...el.querySelectorAll('button')]; let i = 0; btns[0].classList.add('cur');
@@ -868,7 +1006,7 @@ async function titleScreen() {
       if (k === 'a') res(btns[i]);
     } });
   });
-  UI.stack.pop(); el.remove();
+  UI.stack.pop(); stopAnim(); el.remove();
   Snd.sfx('ok');
   if (choice.dataset.a === 'cont') {
     const n = +choice.dataset.s;
@@ -887,6 +1025,64 @@ async function titleScreen() {
   }
   Store.useSlot(n || 1);
   await newGame();
+}
+
+// Écran titre vivant : léger panoramique (souris ou dérive lente), reflets sur l'eau, mouettes,
+// un passant qui longe le quai, et une lumière qui suit l'heure réelle (jour, soir, nuit).
+function titleAnim(el) {
+  const bg = el.querySelector('.tbg'), cv = el.querySelector('.tcv'), c = cv.getContext('2d');
+  const now = new Date(), L = E.light(now.getHours() * 60 + now.getMinutes());
+  const night = el.querySelector('.tnight');
+  night.style.background = L.night > 0.3 ? `rgba(40,56,130,${(L.night * 0.62).toFixed(2)})` : L.gold > 0.2 ? `rgba(255,170,100,${(L.gold * 0.3).toFixed(2)})` : 'transparent';
+  if (L.night > 0.3) el.classList.add('nuit');
+  let mx = 0, my = 0, tx = 0, ty = 0, raf = 0, t0 = performance.now();
+  const onMove = e => { const r = el.getBoundingClientRect(); tx = (e.clientX - r.left) / r.width - 0.5; ty = (e.clientY - r.top) / r.height - 0.5; };
+  el.addEventListener('pointermove', onMove);
+  const walkers = ['hero0', 'dame', 'vieux'].map((k, i) => ({ k, ph: i / 3, v: 0.018 + i * 0.004, dir: i % 2 }));
+  // trajet du quai dans l'image d'origine (1280 × 711) : de la place à gauche vers l'agence à droite
+  const PATH = [[300, 372], [560, 392], [800, 418], [1010, 436]];
+  const at = u => { const k = Math.min(PATH.length - 2, Math.floor(u * (PATH.length - 1))), f = u * (PATH.length - 1) - k; return [PATH[k][0] + (PATH[k + 1][0] - PATH[k][0]) * f, PATH[k][1] + (PATH[k + 1][1] - PATH[k][1]) * f]; };
+  const frame = now => {
+    const t = Math.max(0, now - t0), W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    // panoramique : suit la souris, sinon dérive lente
+    const dx = tx || Math.sin(t / 7000) * 0.35, dy = ty || Math.cos(t / 9000) * 0.25;
+    mx += (dx - mx) * 0.04; my += (dy - my) * 0.04;
+    bg.style.transform = `translate(${(-mx * 2.2).toFixed(2)}%, ${(-my * 1.6).toFixed(2)}%) scale(1.08)`;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const s = Math.max(W / 1280, H / 711), ox = (W - 1280 * s) / 2, oy = (H - 711 * s) / 2;
+    const X = x => ox + x * s, Y = y => oy + y * s;
+    // reflets du soleil (ou de la lune) sur l'eau
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 46; i++) {
+      const x = (i * 211.7) % 1100 + 10, y = 455 + (i * 97.3) % 250;
+      if (x > 1150 - (y - 500) * 1.6 || (y < 500 && x > 980)) continue; // seulement sur l'eau, pas sur le quai
+      const a = Math.max(0, Math.sin(t / 380 + i * 1.7)) ** 6;
+      if (a < 0.05) continue;
+      c.fillStyle = `rgba(255,244,210,${(a * (L.night > 0.3 ? 0.35 : 0.75)).toFixed(2)})`;
+      c.fillRect(X(x), Y(y), 7 * s + 1, 1.5 * s + 0.5);
+    }
+    c.globalCompositeOperation = 'source-over';
+    // passants sur le quai (personnages du jeu)
+    for (const w of walkers) {
+      const im = SPRITES[w.k] && SPRITES[w.k].complete && SPRITES[w.k].naturalWidth ? SPRITES[w.k] : null;
+      if (!im) { spriteOf(w.k); continue; }
+      let u = (w.ph + t * w.v / 1000 / 6) % 1; if (w.dir) u = 1 - u;
+      const [px0, py0] = at(u), h = 52 + (py0 - 372) * 0.25;
+      const col = 1 + Math.floor(t / 110 + w.ph * 8) % 8, row = w.dir ? 1 : 3;
+      c.globalAlpha = 0.28; c.fillStyle = '#000'; c.beginPath(); c.ellipse(X(px0), Y(py0), h * 0.2 * s, h * 0.05 * s, 0, 0, 7); c.fill(); c.globalAlpha = 1;
+      c.drawImage(im, col * 64, row * 64, 64, 64, X(px0) - h * 0.5 * s, Y(py0) - h * 0.97 * s, h * s, h * s);
+    }
+    // mouettes
+    if (L.night < 0.5) for (let i = 0; i < 3; i++) {
+      const u = ((t / 26000) + i * 0.37) % 1, gx = X(-60 + u * 1400), gy = Y(120 + i * 50 + Math.sin(t / 900 + i) * 14), f = Math.sin(t / 140 + i * 2) * 4 * s + 2;
+      c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = Math.max(1, 2 * s);
+      c.beginPath(); c.moveTo(gx - 9 * s, gy - f); c.quadraticCurveTo(gx - 4 * s, gy - 3 * s, gx, gy); c.quadraticCurveTo(gx + 4 * s, gy - 3 * s, gx + 9 * s, gy - f); c.stroke();
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  return () => { cancelAnimationFrame(raf); el.removeEventListener('pointermove', onMove); };
 }
 
 async function newGame() {

@@ -116,6 +116,16 @@ RPG de poche en pixel art 16 bits, façon console portable. On incarne un aspira
 - 13 badges, note A–E de chaque opération soldée (marge, écart à la prévision, budget travaux, durée).
 - Choix avec conséquences affichées, mémoire des PNJ (ton de la première rencontre, négos, promesses, duels), historique des conversations dans le Journal, humeur des portraits.
 
+## Ville vivante et finition (lot 3)
+
+- Heure du jour : la journée commence à 8 h, une minute de jeu passe toutes les 0,4 s en ville (rien ne bouge pendant un dialogue ou un menu), entrer dans un lieu prend 15 min. À 22 h, Marc propose de rentrer dormir (jour suivant, 8 h). Heure et météo dans le bandeau.
+- Lumière : aube rosée, golden hour, nuit bleutée ; fenêtres qui s'allument une à une entre 18 h 40 et 21 h et s'éteignent après minuit, halos des lampadaires, faisceau du phare renforcé.
+- Météo du jour, déterministe et pondérée par saison : soleil, ciel voilé, pluie (traits obliques, éclaboussures, ambiance sonore), brume matinale sur le port (dissipée vers 11 h). Option « Météo et nuit » pour les appareils lents.
+- Routines des 5 habitants (marché, boulangerie, café, mairie, quai, plage…), trajets à pied, retour chez soi la nuit (Inès reste sur le quai jusqu'à 23 h 30), répliques selon le lieu et l'heure.
+- Événements de quartier, au plus un par jour : rumeur au café (le bien passe en vendeur pressé : plancher −4 %, noté au journal), nouveau panneau « À vendre » signalé, vide-maison (chiner : confiance d'un contact ou tuyau DVF, XP). Repère « ! » sur la carte.
+- Écran titre vivant : panoramique, reflets sur l'eau, mouettes, passants LPC sur le quai, teinte selon l'heure réelle, carte « Continuer » (titre, niveau, date, trésorerie, biens).
+- Performances : compteur `?fps`, halos et brume en images mises en cache, pluie sans allocation, allègement automatique sous 40 images/s, sprites et décors chargés progressivement.
+
 ## Suite prévue
 
 - V2 : Verdance (capitale), copropriété, changement de destination, immeuble de rapport, enchères du Grand Hôtel Lumière.

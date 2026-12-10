@@ -248,6 +248,32 @@ body{font-family:Nunito,system-ui,sans-serif;font-weight:600;background:radial-g
 .tbtn button{background:var(--glass);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;backdrop-filter:blur(6px);font-weight:800}
 .tbtn button.cur,.tbtn button:hover{background:linear-gradient(90deg,#2fd3a0,#1a9e7a);color:#04140f}
 .title .hint{color:#fff;text-shadow:0 1px 4px #000}
+/* lot 3 : titre vivant, carte « Continuer », HUD horloge, compteur FPS */
+.title.anim{background:#0a1a16;overflow:hidden;justify-content:space-between;padding:9% 0 7%}
+.title.anim .tbtn{margin-top:auto}
+.title>.tbg{position:absolute;inset:-22% -5% -5%;z-index:-1;background:url(assets/bg/port.webp) center/cover no-repeat;will-change:transform}
+.title>.tbg .tcv{position:absolute;inset:0;width:100%;height:100%}
+.title>.tnight{position:absolute;inset:0;z-index:-1;mix-blend-mode:multiply;pointer-events:none}
+.title.anim .logo{animation:tlogo .9s cubic-bezier(.2,.9,.3,1.2) both}
+.title.anim .logo h1{animation:tstamp .5s .35s cubic-bezier(.3,1.6,.5,1) both}
+.title.anim .tbtn{animation:tup .6s .5s ease-out both}
+.title.anim .hint{animation:tpulse 2.4s 1.2s ease-in-out infinite both}
+@keyframes tlogo{from{opacity:0;transform:translateY(-18px)}to{opacity:1;transform:none}}
+@keyframes tstamp{from{opacity:0;transform:scale(1.6) rotate(-4deg)}to{opacity:1;transform:none}}
+@keyframes tup{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes tpulse{0%,100%{opacity:.55}50%{opacity:1}}
+.tbtn button.tcard{border-radius:18px;padding:.55em 1em .6em;text-align:left;display:flex;flex-direction:column;gap:.1em;background:linear-gradient(135deg,rgba(18,60,50,.72),rgba(10,30,40,.72));border:1px solid rgba(242,201,76,.55);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.tbtn button.tcard b{font-size:1.25em;color:#fff}
+.tbtn button.tcard .tsub{font-size:.72em;color:var(--gold);font-weight:800}
+.tbtn button.tcard .tst{display:flex;gap:.5em;flex-wrap:wrap;margin-top:.2em}
+.tbtn button.tcard .tst i{font-style:normal;font-size:.68em;background:rgba(255,255,255,.12);border-radius:999px;padding:.1em .55em;font-weight:700}
+.tbtn button.tcard.cur,.tbtn button.tcard:hover{background:linear-gradient(135deg,#2fd3a0,#1a9e7a);color:#04140f}
+.tbtn button.tcard.cur b,.tbtn button.tcard:hover b{color:#04140f}
+.tbtn button.tcard.cur .tsub,.tbtn button.tcard:hover .tsub{color:#0b3d2e}
+.title.nuit .logo h1{text-shadow:0 4px 0 #0f6b56,0 0 30px rgba(255,214,140,.55)}
+#hud .clk{font-variant-numeric:tabular-nums;font-weight:800}
+.fps{position:fixed;left:6px;bottom:6px;z-index:99;font:700 11px/1.2 ui-monospace,monospace;color:#9fffb0;background:rgba(0,0,0,.65);padding:3px 6px;border-radius:6px;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.title.anim .logo,.title.anim .logo h1,.title.anim .tbtn,.title.anim .hint{animation:none}}
 /* panneaux */
 .panel{border:0;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
 .ph{background:linear-gradient(90deg,#0f6b56,#14806a)}

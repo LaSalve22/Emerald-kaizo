@@ -100,6 +100,7 @@ const SFX = {
   step: (t, soft) => noise(Snd.bus.sfx, { t, d: 0.05, v: soft ? 0.05 : 0.08, f: soft ? 500 : 1200, q: 1.2 }),
   gull: t => { const f = 1300 + Math.random() * 400; for (let i = 0; i < 2 + (Math.random() * 2 | 0); i++) tone(Snd.bus.amb, { f, t: t + i * 0.22, type: 'sawtooth', d: 0.16, v: 0.03, f2: f * 0.7, lp: 2400, rev: 0.6 }); },
   bird: t => { const f = 2800 + Math.random() * 1500; for (let i = 0; i < 3; i++) tone(Snd.bus.amb, { f: f * (1 + i * 0.04), t: t + i * 0.09, d: 0.06, v: 0.02, f2: f * 1.3 }); },
+  cricket: t => { const f = 4200 + Math.random() * 600; for (let i = 0; i < 3; i++) tone(Snd.bus.amb, { f, t: t + i * 0.07, type: 'square', d: 0.035, v: 0.008, lp: 6000 }); },
   clink: t => tone(Snd.bus.amb, { f: 3200 + Math.random() * 800, t, d: 0.25, v: 0.02, rev: 0.4 }),
 };
 Snd.sfx = (name, arg) => {
@@ -207,7 +208,7 @@ Snd.amb = name => {
   // fond continu : bruit filtré modulé lentement (vagues, vent, brouhaha)
   const src = c.createBufferSource(); src.buffer = Snd.noiseBuf; src.loop = true;
   const fl = c.createBiquadFilter(), lg = c.createGain();
-  const cfg = { port: ['lowpass', 520, 0.16, 0.11], ville: ['lowpass', 380, 0.06, 0.05], cafe: ['bandpass', 700, 0.08, 0.5], int: ['lowpass', 250, 0.03, 0.04] }[name] || ['lowpass', 400, 0.05, 0.05];
+  const cfg = { pluie: ['bandpass', 2600, 0.22, 0.07], nuit: ['lowpass', 300, 0.07, 0.06], port: ['lowpass', 520, 0.16, 0.11], ville: ['lowpass', 380, 0.06, 0.05], cafe: ['bandpass', 700, 0.08, 0.5], int: ['lowpass', 250, 0.03, 0.04] }[name] || ['lowpass', 400, 0.05, 0.05];
   fl.type = cfg[0]; fl.frequency.value = cfg[1]; lg.gain.value = cfg[2];
   const lfo = c.createOscillator(), lfg = c.createGain(); lfo.frequency.value = cfg[3]; lfg.gain.value = cfg[2] * 0.8;
   lfo.connect(lfg); lfg.connect(lg.gain); lfo.start();
@@ -227,7 +228,11 @@ Snd.tick = () => {
   else if (scr.querySelector('.battle')) { mus = 'nego'; amb = null; }
   else if (sc) { mus = SCENE_MUSIC[sc.dataset.k] || 'bureau'; amb = sc.dataset.k === 'cafe' ? 'cafe' : sc.dataset.k === 'port' ? 'port' : 'int'; }
   else if (E.scene && E.scene.id === 'int') { mus = 'visite'; amb = 'int'; }
-  else if (E.player) { mus = E.player.y >= 31 ? 'port' : E.player.x >= 56 ? 'salins' : 'ville'; amb = E.player.y >= 29 ? 'port' : 'ville'; }
+  else if (E.player) {
+    mus = E.player.y >= 31 ? 'port' : E.player.x >= 56 ? 'salins' : 'ville'; amb = E.player.y >= 29 ? 'port' : 'ville';
+    // météo et nuit (lot 3) : la pluie couvre tout ; la nuit, ressac plus doux et grillons
+    if (FX.prefs.weather !== false && E.env) { if (E.env.weather === 'pluie') amb = 'pluie'; else if (E.light(E.env.min).night > 0.6) amb = 'nuit'; }
+  }
   Snd.music(mus); Snd.amb(amb);
   // ducking : la musique se fait discrète quand quelqu'un parle
   const duck = scr.querySelector('.dlg, .choose') ? 0.45 : 1;
@@ -236,5 +241,6 @@ Snd.tick = () => {
   if (amb === 'port' && Math.random() < 0.05) Snd.sfx('gull');
   if (amb === 'ville' && Math.random() < 0.04) Snd.sfx('bird');
   if (amb === 'cafe' && Math.random() < 0.08) Snd.sfx('clink');
+  if (amb === 'nuit' && Math.random() < 0.09) Snd.sfx('cricket');
 };
 })();
