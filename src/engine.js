@@ -696,8 +696,8 @@ E.clearInput = () => { E.held.clear(); E.order = []; E.auto = null; };
 // ---------- toucher pour se déplacer : chemin le plus court (parcours en largeur sur les cases) ----------
 // Toucher une porte (ou un bâtiment) : on y va et on entre. Un PNJ ou un objet : on s'en approche et on interagit.
 E.auto = null;
-E.goTo = function (tx, ty) {
-  const sc = E.scene, p = E.player;
+E.goTo = function (tx, ty, tries = 0) {
+  const sc = E.scene, p = E.player, tx0 = tx, ty0 = ty;
   if (!sc || tx < 0 || ty < 0 || tx >= sc.w || ty >= sc.h) return false;
   const anyDoor = (x, y) => [0, 1, 2, 3].some(d => sc.door(x, y, d));
   let doorKey = anyDoor(tx, ty) ? tx + ',' + ty : null;
@@ -734,7 +734,7 @@ E.goTo = function (tx, ty) {
   }
   if (goal.door) steps.push(goal.last);
   E.order = [];
-  E.auto = { steps, face: goal.face, act: goal.act, run: steps.length > 9, tx, ty, t0: E.t };
+  E.auto = { steps, face: goal.face, act: goal.act, run: steps.length > 9, tx, ty, t0: E.t, goal: [tx0, ty0], tries };
   return true;
 };
 const wantKey = () => E.order[E.order.length - 1] || (E.auto && E.auto.steps.length ? DIRKEYS[E.auto.steps[0]] : null);
@@ -772,7 +772,13 @@ E.update = function (dt) {
   const go = (d, carry, rest) => {
     const auto = !E.order.length && E.auto;
     const ok = startMove(p, d, carry, rest);
-    if (auto && E.auto) { if (ok) E.auto.steps.shift(); else E.auto = null; }
+    if (auto && E.auto) {
+      if (ok) E.auto.steps.shift();
+      else { // un passant barre la route : on recalcule le chemin (3 essais)
+        const a = E.auto; E.auto = null;
+        if (a.tries < 3) E.goTo(a.goal[0], a.goal[1], a.tries + 1);
+      }
+    }
     return ok;
   };
   const dur = run ? 110 : 180;

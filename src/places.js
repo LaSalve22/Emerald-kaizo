@@ -35,8 +35,23 @@ const MEET = {
 };
 async function meetScene(id) {
   G.meet(id);
-  await UI.say(CONTACTS[id].name, MEET[id]);
-  UI.toast(`★ ${CONTACTS[id].name} rejoint ton réseau`);
+  const C = CONTACTS[id], first = C.name.split(' ')[0];
+  await UI.say(C.name, MEET[id]);
+  // première impression : le ton choisi compte, et le contact s'en souvient
+  if (!ARTISANS.includes(id)) {
+    const i = await UI.choose('Comment te présentes-tu ?', [
+      { label: 'En pro : carte de visite et projet chiffré', tags: [['+', 'réputation']] },
+      { label: 'En toute simplicité : on parle du quartier', tags: [['+', 'confiance ' + first]] },
+      { label: 'Cash : « Vos meilleures affaires, c\'est pour moi »', tags: [['+', 'gros gain de confiance'], ['−', 'peut agacer']] },
+    ], { who: C.name, cancel: false });
+    if (i === 0) { G.repUp(2); G.remember(id, 'ton', 'pro'); await UI.say(C.name, 'Sérieux et préparé. On va bien s\'entendre.'); }
+    if (i === 1) { G.addTrust(id); G.remember(id, 'ton', 'simple'); await UI.say(C.name, 'Ça fait plaisir, quelqu\'un qui prend le temps de discuter !', { mood: 'happy' }); }
+    if (i === 2) {
+      if (Math.random() < 0.5) { G.addTrust(id, 2); G.remember(id, 'ton', 'cash'); await UI.say(C.name, 'Ha ! J\'aime les gens qui en veulent. Je garde votre numéro.', { mood: 'happy' }); }
+      else { G.remember(id, 'ton', 'agace'); await UI.say(C.name, 'Doucement… On ne se connaît pas encore.', { mood: 'angry' }); }
+    }
+  }
+  UI.toast(`★ ${C.name} rejoint ton réseau`);
 }
 
 // ---------- bâtiments ----------
@@ -167,9 +182,17 @@ const RUMEURS = [
 
 async function agency(bid, agentId) {
   const A = CONTACTS[agentId];
+  if (G.met(agentId)) {
+    const mem = G.recall(agentId, 'promesse') === 'trahie' ? 'Tiens, celui qui ne tient pas ses promesses…' : G.recall(agentId, 'nego') === 'insulte' ? 'Ah, c\'est vous. Vous avez une offre sérieuse, cette fois ?' : G.recall(agentId, 'nego') === 'ok' ? 'Mon acquéreur préféré ! J\'ai peut-être quelque chose pour vous.' : null;
+    if (mem) await UI.say(A.name, mem, { memory: true, mood: /préféré/.test(mem) ? 'happy' : 'angry' });
+  }
   await menu(bid === 'port' ? 'Agence du Port. Des photos de villas avec vue mer en vitrine.' : 'Immo Express. Des annonces punaisées partout.', A.name, () => [
     meetOpt(agentId),
     { label: 'Voir les annonces', fn: () => panelAnnonces(bid) },
+    G.met(agentId) && { label: 'Négocier une annonce avec ' + A.name.split(' ')[0], note: "l'agent présente ton offre au vendeur", fn: async () => {
+      const id = await pickProp('Quel bien veux-tu négocier ?', (id, ps) => ps.status === 'listed' && PDEF(id).agency === bid);
+      if (id) await negoAgentChecked(id, agentId);
+    } },
     G.met(agentId) && { label: 'Confier un mandat de vente', fn: async () => { const id = await pickProp('Quel bien vendre ?', (id, ps) => ps.o && ['detenu', 'travaux', 'vente'].includes(ps.status)); if (id) await G.listUnit(id, agentId); } },
     bid === 'express' && G.s.missions.m3 === 'active' && !G.s.flags.t2found && { label: 'Demander un T2 pour Sophie', fn: async () => {
       G.meet('kevin');
@@ -201,7 +224,7 @@ async function hugoScene() {
   await UI.say('Hugo Lacombe', `Alors c'est toi, le petit nouveau de la promo ? Hugo Lacombe. Je serai le meilleur marchand de biens de la ${REGION}, et toi, tu ramasseras mes miettes.`);
   const win = await Battle.quiz(4);
   G.s.lastQuiz = G.s.day;
-  if (win) { G.repUp(3); await UI.say('Hugo Lacombe', "Pfff… Coup de chance. On se reverra sur le terrain : quand une affaire traîne, c'est moi qui la prends !"); }
+  if (win) { G.repUp(3); G.xp(30, 'duel gagné'); G.badge('hugo'); G.remember('hugo', 'wins', (G.recall('hugo', 'wins') || 0) + 1); await UI.say('Hugo Lacombe', "Pfff… Coup de chance. On se reverra sur le terrain : quand une affaire traîne, c'est moi qui la prends !"); }
   else await UI.say('Hugo Lacombe', "Trop facile. Révise ton lexique… et surveille les annonces : celles qui traînent, je les prends.");
   E.npcs.splice(E.npcs.indexOf(h), 1);
   spawnHugo();
@@ -362,6 +385,9 @@ async function propDoor(bid) {
     if (ps.status === 'listed') {
       o.push({ label: ps.visited ? 'Visiter à nouveau' : 'Visiter le bien (1 j)', fn: () => visite(id) });
       o.push({ label: 'Négocier avec le vendeur', disabled: !ps.visited || ps.cooldown > G.s.day, why: !ps.visited ? 'Visite d\'abord le bien.' : `Le vendeur ne veut plus te voir avant le ${dateShort(ps.cooldown)}.`, fn: () => nego(id) });
+      const ag = agentOf(p);
+      if (ag) o.push({ label: `Négocier avec l'agent (${CONTACTS[ag].name.split(' ')[0]})`, note: G.met(ag) ? 'il connaît le vendeur' : 'rencontre-le à son agence', disabled: !G.met(ag) || !ps.visited || ps.agCooldown > G.s.day,
+        why: !G.met(ag) ? `Fais d'abord connaissance avec ${CONTACTS[ag].name} à son agence.` : !ps.visited ? 'Visite d\'abord le bien.' : `${CONTACTS[ag].name} ne prend plus tes appels avant le ${dateShort(ps.agCooldown)}.`, fn: () => nego(id, ag) });
     }
     if (ps.status === 'accord') o.push({ label: 'Rappel', fn: () => UI.say(p.seller.name, `On s'est mis d'accord à ${eur(ps.deal)}. J'attends le compromis chez Maître Tardieu !`) });
     if (ps.status === 'compromis') o.push({ label: 'Où en est-on ?', fn: () => UI.say(null, compromisLabel(id)) });
@@ -383,13 +409,26 @@ async function propDoor(bid) {
   });
 }
 
-async function nego(id) {
+const agentOf = p => p.agency === 'port' ? 'sandrine' : p.agency === 'express' ? 'kevin' : null;
+async function negoAgentChecked(id, ag) {
+  const ps = G.s.props[id];
+  if (!ps.visited) return UI.say(CONTACTS[ag].name, 'Visitez d\'abord le bien, je ne présente pas d\'offre à l\'aveugle.');
+  if (ps.agCooldown > G.s.day) return UI.say(CONTACTS[ag].name, `Je suis débordé. Rappelez-moi après le ${dateShort(ps.agCooldown)}.`);
+  return nego(id, ag);
+}
+async function nego(id, via) {
   const ps = G.s.props[id], p = PDEF(id);
-  const r = await Battle.nego(id);
+  const r = await Battle.nego(id, { via });
   if (!r.ok) return;
   ps.deal = r.price; ps.noLoan = r.noLoan; ps.status = 'accord';
   G.repUp(2);
-  G.log(`Offre acceptée : ${p.name} à ${eur(r.price)} (affiché ${eur(ps.ask)}).`);
+  const disc = 1 - r.price / ps.ask;
+  G.ensureCareer();
+  G.s.stats.bestDisc = Math.max(G.s.stats.bestDisc, disc);
+  G.xp(40 + Math.max(0, disc) * 400, 'accord obtenu'); G.badge('accord');
+  if (disc >= 0.15) G.badge('nego15');
+  if (r.via) { G.badge('agent'); G.s.stats.viaAgent++; G.addTrust(r.via); if (r.promised) ps.promise = r.via; }
+  G.log(`Offre acceptée : ${p.name} à ${eur(r.price)} (affiché ${eur(ps.ask)})${r.via ? `, négociée avec ${CONTACTS[r.via].name}` : ''}.`);
   if (p.boss) { G.s.flags.massifBeaten = true; await UI.say('Gérard Massif', "Grrr… Les Roux préfèrent un petit jeune qui les écoute. Profite bien, on se recroisera à Verdance."); }
   await UI.say(null, `Accord à ${eur(r.price)}, soit ${pct(1 - r.price / ps.ask)} sous le prix affiché. Va vite signer le compromis chez Maître Tardieu.`);
 }
@@ -533,7 +572,11 @@ async function panelProp(id, tab = 'bilan') {
 G.showBilanReel = async (pid, b) => {
   const pr = G.s.props[pid].o.prevision;
   const row = (l, a, r) => `<tr><td>${l}</td><td class="n">${eur(a)}</td><td class="n">${eur(r)}</td></tr>`;
+  const o = G.s.props[pid].o, gr = o.grade || G.grade(b, pr, o);
+  const why = [b.ratio >= 0.15 ? 'marge solide' : 'marge courte', pr && b.profit >= pr.profit ? 'au-dessus de ta prévision' : 'sous ta prévision',
+    o.travauxPrevu ? (o.travaux <= o.travauxPrevu ? 'travaux dans le budget' : 'travaux hors budget') : null, b.days <= 240 ? 'portage court' : 'portage long'].filter(Boolean).join(' · ');
   await UI.panel('Bilan de l\'opération : ' + PDEF(pid).short, `
+    <div class="grade g${gr}"><b>${gr}</b><span>Note de l'opération<br><small>${esc(why)}</small></span></div>
     <div class="kpi ${b.ratio >= 0.15 ? 'ok' : b.ratio > 0 ? 'mid' : 'bad'}"><span>Marge réelle</span><b>${eur(b.profit)}</b><span>${pct(b.ratio)} du prix de revient · ${b.days} jours de portage · net pour toi ${eur(b.net)}</span></div>
     <table class="bil"><thead><tr><th></th><th class="n">Prévu</th><th class="n">Réel</th></tr></thead><tbody>
     ${row('Prix d\'achat', pr.P, b.P)}${row('Notaire', pr.notaire, b.notaire)}${row('Travaux', pr.travaux, b.travaux)}${row('Frais annexes', pr.extras, b.extras)}
@@ -587,8 +630,51 @@ async function panelOps() {
   }).join('')}</div>`, body => body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => panelProp(b.dataset.id))));
 }
 
-async function panelJournal() {
-  await UI.panel('Journal', `<ul class="jr">${G.s.journal.map(j => `<li><span>${esc(dateShort(j.d))}</span>${esc(j.t)}</li>`).join('') || '<li>Rien pour le moment.</li>'}</ul>`);
+async function panelJournal(tab = 'ev') {
+  const ev = `<ul class="jr">${G.s.journal.map(j => `<li><span>${esc(dateShort(j.d))}</span>${esc(j.t)}</li>`).join('') || '<li>Rien pour le moment.</li>'}</ul>`;
+  const talk = `<ul class="jr talk">${(G.s.talk || []).slice().reverse().map(j => `<li><span>${esc(dateShort(j.d))}</span>${j.w ? `<b>${esc(j.w)}</b> ` : ''}${esc(j.t)}</li>`).join('') || '<li>Aucune conversation enregistrée.</li>'}</ul>`;
+  await UI.panel('Journal', `<div class="tabs"><button data-f data-tab="ev" class="${tab === 'ev' ? 'on' : ''}">Événements</button><button data-f data-tab="talk" class="${tab === 'talk' ? 'on' : ''}">Conversations</button></div><div class="tabc">${tab === 'ev' ? ev : talk}</div>`, (body, close) => {
+    body.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+      body.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+      body.querySelector('.tabc').innerHTML = b.dataset.tab === 'ev' ? ev : talk;
+    }));
+  });
+}
+
+// ---------- carrière : niveau, statistiques, compétences, badges ----------
+async function panelCarriere() {
+  G.ensureCareer();
+  const render = () => {
+    const s = G.s, a = G.need(s.lvl), b = G.need(s.lvl + 1), k = Math.min(1, (s.xp - a) / (b - a));
+    const owned = Object.keys(s.props).filter(id => ['detenu', 'travaux', 'vente'].includes(s.props[id].status)).length;
+    const grades = s.stats.grades.length ? s.stats.grades.join(' ') : '—';
+    const sk = Object.entries(SKILLS).map(([id, S]) => {
+      const r = G.skill(id);
+      return `<div class="skl"><div class="skh"><b>${esc(S.name)}</b><span class="dots">${[1, 2, 3].map(i => `<i class="${i <= r ? 'on' : ''}"></i>`).join('')}</span></div>
+        <ol>${S.ranks.map((t, i) => `<li class="${i < r ? 'on' : ''}">${esc(t)}</li>`).join('')}</ol>
+        ${r < 3 ? `<button data-f data-learn="${id}" ${s.sp > 0 ? '' : 'disabled'}>Apprendre le rang ${r + 1}</button>` : '<span class="muted">Maîtrisé</span>'}</div>`;
+    }).join('');
+    const bd = BADGES.map(B => { const d = s.badges[B.id]; return `<div class="bdg ${d != null ? 'on' : ''}" title="${esc(B.desc)}"><i>${d != null ? '🏅' : '🔒'}</i><b>${esc(B.name)}</b><span>${d != null ? esc(dateShort(d)) : esc(B.desc)}</span></div>`; }).join('');
+    return `<div class="car">
+      <div class="lvl"><div class="lv"><small>Niveau</small><b>${s.lvl}</b></div><div class="lvt"><b>${esc(G.title())}</b>
+        <div class="xpb"><i style="width:${Math.round(k * 100)}%"></i></div><span>${s.xp} XP · encore ${Math.max(0, b - s.xp)} XP pour le niveau ${s.lvl + 1}${s.sp ? ` · <em>${s.sp} point${s.sp > 1 ? 's' : ''} de compétence</em>` : ''}</span></div></div>
+      <div class="sts">
+        <div><b>${s.opsDone}</b><span>opérations soldées</span></div>
+        <div><b>${eur(s.stats.profit)}</b><span>marge cumulée</span></div>
+        <div><b>${s.stats.bestDisc ? '−' + Math.round(s.stats.bestDisc * 100) + '\u00a0%' : '—'}</b><span>meilleure remise</span></div>
+        <div><b>${Object.keys(s.contacts).length}</b><span>contacts</span></div>
+        <div><b>${owned}</b><span>biens détenus</span></div>
+        <div><b>${esc(grades)}</b><span>notes des opérations</span></div>
+      </div>
+      <h3>Compétences</h3><div class="skls">${sk}</div>
+      <h3>Badges · ${Object.keys(s.badges).length}/${BADGES.length}</h3><div class="bdgs">${bd}</div></div>`;
+  };
+  await UI.panel('Carrière', render(), body => {
+    const wire = () => body.querySelectorAll('[data-learn]').forEach(b => b.addEventListener('click', () => {
+      if (G.learn(b.dataset.learn)) { Snd.sfx('win'); FX.vib([20, 30, 40], 0.5); body.innerHTML = render(); wire(); }
+    }));
+    wire();
+  });
 }
 
 async function panelDVF() {
@@ -640,6 +726,7 @@ async function startMenu() {
     return;
   }
   const opts = [
+    [G.s.sp > 0 ? `Carrière (${G.s.sp} point${G.s.sp > 1 ? 's' : ''} à dépenser)` : 'Carrière', panelCarriere],
     ['Objectifs', panelObjectifs], ['Plan de la ville', panelCarte], ['Mes biens et bilans', panelOps], ['Réseau', panelReseau], ['Finances', panelFinances],
     ['Annuaire artisans', panelAnnuaire], ['Attendre…', waitMenu], ['Journal', panelJournal], ['Lexique MDB', panelLexique],
     ['Options', panelOptions], ['Sauvegarder', saveNow],
@@ -721,8 +808,8 @@ async function talk(n) {
     const i = await UI.choose("Hugo : « Une revanche ? Le perdant paie les cafés. »", ['Accepter le duel', 'Pas maintenant'], { who: 'Hugo Lacombe' });
     if (i !== 0) return;
     G.s.lastQuiz = G.s.day;
-    if (await Battle.quiz(5)) { G.repUp(3); await UI.say('Hugo Lacombe', "Grmbl. OK, tu connais ton sujet."); }
-    else await UI.say('Hugo Lacombe', 'Les cafés sont pour toi !');
+    if (await Battle.quiz(5)) { G.repUp(3); G.xp(30, 'duel gagné'); G.badge('hugo'); G.remember('hugo', 'wins', (G.recall('hugo', 'wins') || 0) + 1); await UI.say('Hugo Lacombe', `Grmbl. OK, tu connais ton sujet. Ça fait ${G.recall('hugo', 'wins')} victoire${G.recall('hugo', 'wins') > 1 ? 's' : ''} pour toi, je tiens les comptes.`, { memory: G.recall('hugo', 'wins') > 1 }); }
+    else { G.remember('hugo', 'losses', (G.recall('hugo', 'losses') || 0) + 1); await UI.say('Hugo Lacombe', 'Les cafés sont pour toi !'); }
     return;
   }
   const t = TIPS[n.tip];

@@ -99,7 +99,35 @@ const MOVES = {
   rapide: { name: 'Achat rapide, sans prêt', pp: 1, desc: 'Signer vite et sans condition de prêt. Puissant mais risqué.' },
   ancrage: { name: 'Offre d\'ancrage basse', pp: 1, desc: 'Gros impact, mais peut vexer le vendeur.' },
   agent: { name: "Appui de l'agent", pp: 1, desc: "L'agent (confiance 2+) défend ton offre." },
+  // négociation avec l'agent du bien
+  question: { name: "Questionner l'agent", pp: 2, desc: 'Il connaît le vendeur : il révèle son profil.', tags: [['+', 'profil du vendeur'], ['+', 'crédibilité']] },
+  financement: { name: 'Preuve de financement', pp: 1, desc: 'Un dossier solide rassure l\'agent et le vendeur.', tags: [['+', 'fort si tu as un financeur']] },
+  promesse: { name: 'Promettre le mandat de revente', pp: 1, desc: 'Gros effet, mais tu devras revendre par lui.', tags: [['+', 'gros effet'], ['−', 'revente par cet agent']] },
+  honoraires: { name: "Partager l'effort sur les honoraires", pp: 1, desc: 'L\'agent rogne sa commission : le plancher baisse.', tags: [['+', 'plancher −1,5 %'], ['−', '12 de crédibilité']] },
 };
+
+// ---------- carrière ----------
+const TITLES = ['Débutant', 'Apprenti marchand', 'Marchand confirmé', 'Investisseur aguerri', 'Promoteur local', "Notable d'Oriane"];
+const SKILLS = {
+  nego: { name: 'Négociation', ranks: ["+1 utilisation d'« Écoute active » et de « Questionner l'agent »", '+10 % d\'impact pour tous tes arguments', '+15 de crédibilité maximale'] },
+  reseau: { name: 'Réseau', ranks: ['+1 de confiance à chaque nouvelle rencontre', "« Appui de l'agent » dès la confiance 1", 'Honoraires de revente −0,5 point'] },
+  fin: { name: 'Financement', ranks: ['Taux bancaire −0,2 point', 'Plafond de Claire +20 %', 'Frais de dossier −50 %'] },
+};
+const BADGES = [
+  { id: 'accord', name: 'Premier accord', desc: 'Obtenir un accord sur un prix.' },
+  { id: 'compromis', name: 'Premier compromis', desc: 'Signer un compromis chez le notaire.' },
+  { id: 'acte', name: 'Propriétaire', desc: "Signer l'acte d'achat d'un bien." },
+  { id: 'revente', name: 'Première revente', desc: 'Solder une opération.' },
+  { id: 'marge20', name: 'Belle marge', desc: 'Solder une opération à plus de 20 % de marge.' },
+  { id: 'nego15', name: 'Négociateur', desc: 'Acheter 15 % ou plus sous le prix affiché.' },
+  { id: 'agent', name: 'Par la bande', desc: "Obtenir un accord en négociant avec l'agent." },
+  { id: 'fees', name: 'Honoraires négociés', desc: "Faire baisser la commission d'un agent sur un mandat de vente." },
+  { id: 'reseau8', name: 'Carnet d\'adresses', desc: 'Rencontrer 8 professionnels.' },
+  { id: 'budget', name: 'Chantier maîtrisé', desc: 'Finir un chantier sans dépasser le budget prévu.' },
+  { id: 'sas', name: 'Société', desc: 'Créer ta SAS de marchand de biens.' },
+  { id: 'hugo', name: 'Revanche', desc: 'Battre Hugo en duel de savoir.' },
+  { id: 'kaizo', name: 'Survivant Kaizo', desc: 'Tenir un an en mode Kaizo.' },
+];
 
 // États du bien
 const ETATS = {

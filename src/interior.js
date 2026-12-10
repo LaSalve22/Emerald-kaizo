@@ -323,6 +323,7 @@ async function visite(id) {
   const first = !ps.visited;
   if (first) await G.advance(1);
   if (G.s.over) return;
+  if (first) G.xp(15, 'première visite');
   ps.visited = true;
   if (!ps.constats) ps.constats = { found: [], total: 0 };
   const town = { x: E.player.x, y: E.player.y, dir: E.player.dir, npcs: E.npcs };

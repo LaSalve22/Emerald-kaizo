@@ -113,12 +113,21 @@ UI.portraitKey = function (who) {
 UI.portraitURL = k => `assets/p/${k}.webp`;
 const ptHTML = who => { const k = UI.portraitKey(who); return k ? `<div class="pt${G && G.s && k === G.s.look ? ' me' : ''}"><img src="${UI.portraitURL(k)}" alt=""></div>` : ''; };
 
-UI.say = function (who, text) {
+// historique des conversations (journal) : 80 dernières répliques
+UI.remember = (who, text) => {
+  if (typeof G === 'undefined' || !G.s) return;
+  const t = G.s.talk || (G.s.talk = []);
+  t.push({ d: G.s.day, w: who || '', t: String(text).slice(0, 400) });
+  if (t.length > 80) t.splice(0, t.length - 80);
+};
+// o.mood : 'angry' | 'happy' anime le portrait ; o.memory : pastille « se souvient »
+UI.say = function (who, text, o = {}) {
   return new Promise(res => {
+    UI.remember(who, text);
     const el = document.createElement('div');
     const pt = ptHTML(who);
-    el.className = 'dlg' + (pt ? ' haspt' : '');
-    el.innerHTML = `${pt}${who ? `<div class="who">${esc(who)}</div>` : ''}<div class="txt"></div><div class="nxt">▼</div>`;
+    el.className = 'dlg' + (pt ? ' haspt' : '') + (o.mood ? ' mood-' + o.mood : '');
+    el.innerHTML = `${pt}${who ? `<div class="who">${esc(who)}${o.memory ? '<span class="mem">⟲ se souvient</span>' : ''}</div>` : ''}<div class="txt"></div><div class="nxt">▼</div>`;
     const txt = el.querySelector('.txt');
     const pg = pages(text); let i = 0, n = 0, timer = null, full = '';
     const start = () => {
@@ -145,21 +154,23 @@ UI.say = function (who, text) {
   });
 };
 
-// options : chaînes ou { label, disabled, note }. Renvoie l'index, ou -1 si annulé.
+// options : chaînes ou { label, disabled, note, tags: [['+', 'confiance'], ['−', 'prix']] }. Renvoie l'index, ou -1 si annulé.
+const tagsHTML = tags => tags && tags.length ? `<span class="tags">${tags.map(([k, t]) => `<i class="${k === '+' ? 'up' : 'dn'}">${k === '+' ? '+' : '−'} ${esc(t)}</i>`).join('')}</span>` : '';
 UI.choose = function (prompt, options, o = {}) {
   return new Promise(res => {
+    if (prompt && o.who) UI.remember(o.who, prompt);
     const wrap = document.createElement('div');
     wrap.className = 'choose' + (o.wide ? ' wide' : '');
     const opts = options.map(x => typeof x === 'string' ? { label: x } : x);
     const pt = prompt ? ptHTML(o.who) : '';
     wrap.innerHTML = (prompt ? `<div class="dlg done${pt ? ' haspt still' : ''}">${pt}${o.who ? `<div class="who">${esc(o.who)}</div>` : ''}<div class="txt">${esc(nbsp(prompt))}</div></div>` : '') +
-      `<div class="menu" role="listbox">${opts.map((x, i) => `<div class="it${x.disabled ? ' off' : ''}" data-i="${i}"><span class="lb">${esc(nbsp(x.label))}</span>${x.note ? `<span class="nt">${esc(nbsp(x.note))}</span>` : ''}</div>`).join('')}</div>`;
+      `<div class="menu" role="listbox">${opts.map((x, i) => `<div class="it${x.disabled ? ' off' : ''}" data-i="${i}"><span class="lb">${esc(nbsp(x.label))}</span>${x.note ? `<span class="nt">${esc(nbsp(x.note))}</span>` : ''}${tagsHTML(x.tags)}</div>`).join('')}</div>`;
     const items = [...wrap.querySelectorAll('.it')];
     let cur = Math.max(0, opts.findIndex(x => !x.disabled));
     const paint = () => items.forEach((it, i) => { it.classList.toggle('cur', i === cur); if (i === cur) it.scrollIntoView({ block: 'nearest' }); });
     const pick = i => {
       if (opts[i].disabled) { snd('bump'); if (opts[i].why) UI.toast(opts[i].why); return; }
-      snd('ok'); close(); res(i);
+      snd('ok'); if (prompt) UI.remember(typeof G !== 'undefined' && G.s ? G.s.name : '', '→ ' + opts[i].label); close(); res(i);
     };
     const close = pushLayer(wrap, k => {
       if (k === 'up') { cur = (cur - 1 + opts.length) % opts.length; paint(); snd('move'); }
@@ -240,6 +251,17 @@ UI.celebrate = function (o) {
     };
     raf = requestAnimationFrame(frame);
   });
+};
+
+// « +40 XP » doré qui monte en haut à droite
+UI.xpToast = function (n, why) {
+  if (!UI.screen) return;
+  const t = document.createElement('div');
+  t.className = 'xpt'; t.innerHTML = `<b>+${n} XP</b>${why ? `<span>${esc(why)}</span>` : ''}`;
+  const others = UI.screen.querySelectorAll('.xpt').length;
+  t.style.setProperty('--i', others);
+  UI.screen.appendChild(t);
+  setTimeout(() => t.remove(), 2100);
 };
 
 // Petit pictogramme « sauvegardé » en coin d'écran

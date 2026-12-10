@@ -58,5 +58,6 @@ node tests/autoplay.js       # partie automatique : 2 opérations complètes (Pl
 node tests/save.js           # sauvegarde en ligne simulée, rechargement de la partie (Playwright)
 node tests/visit.js          # visite d'un bien : constats, vendeur, plan, options, devis, sortie (Playwright)
 node tests/lot1.js           # iPhone simulé : son, tutoriel, toucher-pour-aller, célébration, négociation, 3 emplacements (Playwright)
+node tests/lot2.js           # négociation avec un agent, honoraires, promesse de mandat, XP/niveaux/compétences/badges, Carrière, historique (Playwright)
 node tests/v3.js             # petits biens, intérieurs atteignables, conditions suspensives, précommercialisation, mini-jeux (Playwright)
 ```

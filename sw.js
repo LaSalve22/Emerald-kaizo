@@ -1,5 +1,5 @@
 // Cache hors connexion (généré par tools/build_sw.py — ne pas modifier à la main)
-const CACHE = 'mdb-846d136bb1';
+const CACHE = 'mdb-aee52812b2';
 const FILES = [
 "./",
 "assets/bg/cafe.webp",

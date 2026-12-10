@@ -103,6 +103,19 @@ RPG de poche en pixel art 16 bits, façon console portable. On incarne un aspira
 - Ville animée : 4 saisons, eau, bateaux, mouettes, nuages, fumées, fontaine, drapeau, pétales, feuilles, papillons.
 - Vibrations (Android, manettes) et secousses d'écran : collision, porte, coups en négociation, accord, argent, faillite. Réglables dans Options.
 
+## Négocier avec les agents (lot 2)
+
+- Sur un bien d'agence visité, on peut négocier avec le vendeur **ou** avec l'agent (Sandrine, Kévin), depuis le bien ou l'agence. Délais de rappel distincts : un échec avec l'un laisse tenter l'autre.
+- Coups propres à l'agent : questionner l'agent (révèle le profil du vendeur, sans quoi les arguments de profil ne portent pas), preuve de financement, promesse du mandat de revente (engagement suivi : trahie → confiance −2), partage de l'effort sur les honoraires (plancher −1,5 %). Sa confiance abaisse le plancher et sa résistance de départ.
+- Mandat de vente : honoraires négociables (exclusivité, tous les lots, fidélité, ultimatum risqué), taux enregistré par lot et appliqué à l'acte.
+
+## Carrière et dialogues (lot 2)
+
+- XP sur chaque étape (contact, visite, accord, compromis, acte, revente, objectifs, duels, mini-jeux), niveaux à 120·(n−1)^1,5 XP, titres, 1 point de compétence par niveau.
+- Compétences : Négociation, Réseau, Financement (3 rangs chacune), branchées sur les formules existantes.
+- 13 badges, note A–E de chaque opération soldée (marge, écart à la prévision, budget travaux, durée).
+- Choix avec conséquences affichées, mémoire des PNJ (ton de la première rencontre, négos, promesses, duels), historique des conversations dans le Journal, humeur des portraits.
+
 ## Suite prévue
 
 - V2 : Verdance (capitale), copropriété, changement de destination, immeuble de rapport, enchères du Grand Hôtel Lumière.

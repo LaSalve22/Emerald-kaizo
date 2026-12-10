@@ -16,6 +16,7 @@ G.newState = (name, look, mode) => ({
   v: 2, name, look, mode, day: 0, cash: 2000, rep: 5, structure: 'aucun', opsDone: 0, sasOps: 0, yearProfit: {},
   contacts: {}, missions: { m1: 'active' }, props: {}, timers: [], journal: [], flags: {}, market: 1, rateBase: 0.05,
   pos: { x: 5, y: 9, dir: 0 }, gen: {}, genN: 0, lastQuiz: -99,
+  xp: 0, lvl: 1, sp: 0, skills: {}, badges: {}, mem: {}, talk: [], stats: { bestDisc: 0, viaAgent: 0, fees: 0, profit: 0, grades: [] },
 });
 
 G.initProps = () => {
@@ -34,6 +35,7 @@ G.initProps = () => {
 // sauvegarde d'une version précédente : on ajoute les biens apparus depuis
 G.migrate = () => {
   const s = G.s;
+  G.ensureCareer();
   if ((s.v || 1) >= 2) return;
   s.v = 2;
   for (const id of Object.keys(PROPS)) if (!s.props[id]) {
@@ -52,7 +54,7 @@ G.list = id => {
 // ---------- utilitaires ----------
 G.trust = id => (G.s.contacts[id] || 0);
 G.met = id => G.trust(id) > 0;
-G.meet = id => { if (!G.met(id)) { G.s.contacts[id] = 1; G.log(`Nouveau contact : ${CONTACTS[id].name} (${CONTACTS[id].role}).`); G.checkMissions(); return true; } return false; };
+G.meet = id => { if (!G.met(id)) { G.s.contacts[id] = G.skill('reseau') >= 1 ? 2 : 1; G.log(`Nouveau contact : ${CONTACTS[id].name} (${CONTACTS[id].role}).`); G.xp(10, 'nouveau contact'); G.checkMissions(); return true; } return false; };
 G.addTrust = (id, n = 1) => { if (G.met(id)) G.s.contacts[id] = Math.min(5, G.s.contacts[id] + n); };
 G.log = t => { G.s.journal.unshift({ d: G.s.day, t }); G.s.journal.length = Math.min(G.s.journal.length, 60); };
 G.pay = (n, why) => { G.s.cash -= n; G.log(`${why} : ${eur(-n)}`); G.hud(); };
@@ -68,8 +70,76 @@ G.notify = async (t, who) => { G.log(t); FX.alert(); await UI.say(who || dateStr
 G.run = async fn => {
   E.clearInput();
   G.busy++;
-  try { await fn(); } catch (e) { console.error(e); UI.toast('Erreur : ' + e.message); }
+  try { await fn(); await G.rewards(); } catch (e) { console.error(e); UI.toast('Erreur : ' + e.message); }
   finally { G.busy--; G.hud(); G.refreshSigns(); G.save(); }
+};
+
+// ---------- carrière : XP, niveaux, compétences, badges, mémoire des PNJ ----------
+G.ensureCareer = () => {
+  const s = G.s; if (!s) return;
+  if (s.xp == null) s.xp = 0;
+  if (!s.lvl) s.lvl = 1;
+  if (s.sp == null) s.sp = 0;
+  s.skills = s.skills || {}; s.badges = s.badges || {}; s.mem = s.mem || {}; s.talk = s.talk || [];
+  s.stats = Object.assign({ bestDisc: 0, viaAgent: 0, fees: 0, profit: 0, grades: [] }, s.stats || {});
+};
+G.need = n => Math.round(120 * Math.pow(n - 1, 1.5)); // XP cumulée pour atteindre le niveau n
+G.title = (n = G.s.lvl) => TITLES[Math.min(TITLES.length - 1, n - 1)];
+G.xp = (n, why) => {
+  const s = G.s; if (!s || !n) return;
+  G.ensureCareer();
+  n = Math.round(n); s.xp += n;
+  UI.xpToast && UI.xpToast(n, why);
+  while (s.xp >= G.need(s.lvl + 1)) { s.lvl++; s.sp++; (s.pendingLvl = s.pendingLvl || []).push(s.lvl); G.log(`Niveau ${s.lvl} atteint : ${G.title()}.`); }
+};
+G.skill = k => (G.s && G.s.skills && G.s.skills[k]) || 0;
+G.learn = k => {
+  const s = G.s; if (s.sp <= 0 || G.skill(k) >= 3) return false;
+  s.sp--; s.skills[k] = G.skill(k) + 1;
+  G.log(`Compétence apprise : ${SKILLS[k].name} ${s.skills[k]} (${SKILLS[k].ranks[s.skills[k] - 1]}).`);
+  return true;
+};
+G.badge = id => {
+  const s = G.s; G.ensureCareer();
+  if (s.badges[id] != null) return;
+  const b = BADGES.find(x => x.id === id); if (!b) return;
+  s.badges[id] = s.day;
+  (s.pendingBadges = s.pendingBadges || []).push(id);
+  G.log(`Badge obtenu : ${b.name}.`);
+  G.xp(25);
+};
+G.checkBadges = () => {
+  const s = G.s; if (!s) return;
+  if (Object.keys(s.contacts).length >= 8) G.badge('reseau8');
+  if (G.isSoc()) G.badge('sas');
+  if (s.mode === 'kaizo' && s.day >= 365) G.badge('kaizo');
+};
+// annonces différées (niveaux, badges) : jouées à la fin de l'action en cours, jamais au milieu d'un dialogue
+G.rewards = async () => {
+  const s = G.s; if (!s) return;
+  G.checkBadges();
+  for (const id of (s.pendingBadges || []).splice(0)) {
+    const b = BADGES.find(x => x.id === id);
+    UI.toast(`🏅 Badge : ${b.name}`); if (typeof Snd !== 'undefined') Snd.sfx('find');
+    await new Promise(r => setTimeout(r, 450));
+  }
+  for (const n of (s.pendingLvl || []).splice(0)) {
+    await UI.celebrate({ stamp: `NIVEAU ${n}`, title: G.title(n), sub: 'Un point de compétence à dépenser dans Menu → Carrière.', color: '#2e7d4f' });
+    if (G.met('marc')) { G.remember('marc', 'lvl', n); await UI.say('Marc Taurel', `(SMS) Niveau ${n}, ${G.title(n).toLowerCase()} ! Je l'avais dit : tu as l'instinct. Pense à travailler tes compétences.`); }
+  }
+};
+// mémoire des PNJ : ce qu'ils retiennent de toi (dernière négo, promesse, duels…)
+G.remember = (id, k, v) => { G.ensureCareer(); (G.s.mem[id] = G.s.mem[id] || {})[k] = v; };
+G.recall = (id, k) => G.s && G.s.mem && G.s.mem[id] ? G.s.mem[id][k] : undefined;
+G.trustDown = (id, n = 1) => { if (G.met(id)) G.s.contacts[id] = Math.max(1, G.s.contacts[id] - n); };
+// note d'une opération soldée, de A à E : marge par rapport à la prévision, budget travaux, délai
+G.grade = (b, pr, o) => {
+  let sc = 0;
+  sc += b.ratio >= 0.2 ? 3 : b.ratio >= 0.15 ? 2.4 : b.ratio >= 0.1 ? 1.6 : b.ratio > 0 ? 0.8 : 0;
+  sc += pr && pr.profit > 0 ? Math.max(-1, Math.min(1, (b.profit - pr.profit) / pr.profit * 2)) : 0;
+  if (o && o.travauxPrevu) sc += o.travaux <= o.travauxPrevu ? 0.6 : o.travaux <= o.travauxPrevu * 1.1 ? 0 : -0.6;
+  sc += b.days <= 240 ? 0.4 : b.days <= 365 ? 0 : -0.4;
+  return sc >= 3.6 ? 'A' : sc >= 2.8 ? 'B' : sc >= 1.9 ? 'C' : sc >= 1 ? 'D' : 'E';
 };
 
 G.hud = () => {
@@ -131,7 +201,7 @@ G.mission = (id, st) => {
   const prev = G.s.missions[id];
   if (prev === st) return;
   G.s.missions[id] = st;
-  if (st === 'done') { G.log(`Objectif accompli : ${MISSIONS[id].title}`); UI.toast('✔ ' + MISSIONS[id].title); }
+  if (st === 'done') { G.log(`Objectif accompli : ${MISSIONS[id].title}`); UI.toast('✔ ' + MISSIONS[id].title); G.xp(100, 'objectif accompli'); }
   if (st === 'active' && !prev) UI.toast('Nouvel objectif : ' + MISSIONS[id].title);
 };
 G.checkMissions = () => {
@@ -238,7 +308,7 @@ G.genListing = () => {
 G.finOptions = (pid) => {
   const s = G.s;
   const k = s.mode === 'kaizo';
-  const bankRate = Math.max(0.025, s.rateBase - 0.0025 * Math.max(0, G.trust('bertrand') - 1) - (s.structure === 'holding' ? 0.003 : 0) + (k ? 0.02 : 0));
+  const bankRate = Math.max(0.025, s.rateBase - 0.0025 * Math.max(0, G.trust('bertrand') - 1) - (s.structure === 'holding' ? 0.003 : 0) - (G.skill('fin') >= 1 ? 0.002 : 0) + (k ? 0.02 : 0));
   return {
     claire_pret: { label: 'Prêt de Claire (10 %/an, 100 %)', type: 'claire_pret', rate: 0.10, cover: 1, fee: 0, share: 0, delay: 7, min: 0.15 },
     claire_coinv: { label: 'Co-investissement Claire (50/50 de la marge)', type: 'claire_coinv', rate: 0, cover: 1, fee: 0, share: 0.5, delay: 7, min: 0.15 },
@@ -248,7 +318,7 @@ G.finOptions = (pid) => {
     cash: { label: 'Fonds propres', type: 'cash', rate: 0, cover: 0, fee: 0, share: 0 },
   };
 };
-G.claireCap = () => [0, 120000, 250000, 400000, 600000, 1000000][G.trust('claire')];
+G.claireCap = () => [0, 120000, 250000, 400000, 600000, 1000000][G.trust('claire')] * (G.skill('fin') >= 2 ? 1.2 : 1);
 
 G.bilanFor = (pid, fin, P, sid) => {
   const ps = G.s.props[pid];
@@ -297,6 +367,7 @@ G.signCompromis = (pid, sid, cs) => {
   const s = G.s, ps = s.props[pid], strat = STRAT(pid, sid);
   cs = cs || { pret: !ps.noLoan, urba: !!strat.urba, diag: false, precom: false, long: false };
   ps.status = 'compromis';
+  G.xp(50, 'compromis signé'); G.badge('compromis');
   ps.c = {
     day: s.day, deadline: s.day + (strat.urba ? 150 : 90) + (cs.long ? 30 : 0), strat: sid, P: ps.deal, noLoan: !cs.pret, cs, pre: {},
     fin: { status: 'none' }, urba: strat.urba ? { status: 'none' } : null,
@@ -439,7 +510,7 @@ G.acte = async pid => {
   if (ps.status !== 'compromis') return;
   let fin = c.fin.status === 'ok' ? c.fin : G.finOptions(pid).cash;
   const b = G.bilanFor(pid, fin);
-  const finFee = Math.round(b.financed * (fin.fee || 0));
+  const finFee = Math.round(b.financed * (fin.fee || 0) * (G.skill('fin') >= 3 ? 0.5 : 1));
   const apport = b.apport + finFee;
   if (s.cash < apport) {
     if (!c.retry) { c.retry = true; G.schedule(15, 'acte', { pid }); return G.notify(`Signature reportée : il te manque ${eur(apport - s.cash)} d'apport pour « ${p.short} ». Tu as 15 jours pour les trouver !`, 'Étude Tardieu'); }
@@ -474,6 +545,7 @@ G.acte = async pid => {
   }
   G.log(`Acte signé : ${p.name} pour ${eur(c.P)}. Apport versé : ${eur(apport)}.`);
   await UI.celebrate({ stamp: 'ACTE', title: 'Tu es propriétaire !', sub: p.name, amount: c.P, color: '#1f5fae' });
+  G.xp(80, 'acte signé'); G.badge('acte');
   await G.say('Maître Tardieu', `Et voilà, vous êtes propriétaire de « ${p.name} » ! Prix ${eur(c.P)}, frais d'acte ${eur(b.notaire)}${G.isPro() ? ' (taux réduit marchand de biens)' : ' (plein tarif : tu n\'as pas de statut pro !)'}. Financement : ${fin.label}. Apport versé : ${eur(apport)}.`);
   if (c.urba && c.urba.status !== 'purge') await G.say(null, `Attention : tu as acheté sans attendre ton autorisation d'urbanisme (${c.urba.status === 'none' ? 'dossier à déposer en mairie' : 'en cours'}). Pas de chantier tant qu'elle n'est pas purgée. En cas de refus, il faudra changer de stratégie.`);
   if (strat.lots && strat.lots.length) await G.say(null, `Prochaine étape : lancer le chantier sur place (budget prévu ${eur(travaux)}). Tu peux précommercialiser tes lots dès maintenant, sur plans.`);
@@ -593,13 +665,56 @@ G.listUnit = async (pid, forceAgent) => {
     const i = await UI.choose('Qui commercialise ?', ags.map(a => ({ label: AGENTS[a].label, note: a === 'direct' ? '0 % de frais, mais lent' : `honoraires ${AGENTS[a].rate * 100} %` })));
     if (i < 0) return; agent = ags[i];
   }
+  // promesse de mandat faite pendant la négociation d'achat
+  if (ps.promise && agent !== ps.promise) {
+    const pa = CONTACTS[ps.promise];
+    G.trustDown(ps.promise, 2); G.remember(ps.promise, 'promesse', 'trahie');
+    await UI.say(pa.name, `(au téléphone) Vous m'aviez promis la revente de « ${PDEF(pid).short} »… Je m'en souviendrai.`, { mood: 'angry' });
+    ps.promise = null;
+  }
+  const rate = agent === 'direct' || u.status === 'listed' ? (u.rate ?? AGENTS[agent].rate) : await G.negoFees(pid, u, agent);
+  if (rate == null) return;
   const est = Math.round(u.est * G.s.market / 500) * 500;
   const j = await UI.choose(`Estimation de « ${u.label} » : ${eur(est)}. À quel prix l'afficher ?`, PRICE_LV.map(l => ({ label: l.label, note: eur(Math.round(est * (1 + l.k) / 500) * 500) })));
   if (j < 0) return;
-  Object.assign(u, { status: 'listed', agent, lv: j, price: Math.round(est * (1 + PRICE_LV[j].k) / 500) * 500, since: G.s.day });
+  Object.assign(u, { status: 'listed', agent, rate, lv: j, price: Math.round(est * (1 + PRICE_LV[j].k) / 500) * 500, since: G.s.day });
   if (ps.status === 'detenu') ps.status = 'vente';
   G.refreshSigns();
   await G.say(null, `« ${u.label} » est en vente à ${eur(u.price)}${o.worksDone ? '' : ' (précommercialisation sur plans)'}. Les acheteurs se manifesteront au fil des jours.`);
+};
+
+// Négocier les honoraires d'un mandat de vente : renvoie le taux obtenu (ou null si on annule)
+const rateStr = r => (r * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %';
+G.negoFees = async (pid, u, agent) => {
+  const ps = G.s.props[pid], o = ps.o, A = CONTACTS[agent], t = G.trust(agent);
+  let base = AGENTS[agent].rate - (G.skill('reseau') >= 3 ? 0.005 : 0);
+  if (ps.promise === agent) {
+    base -= 0.005; ps.promise = null; G.remember(agent, 'promesse', 'tenue'); G.addTrust(agent);
+    await UI.say(A.name, 'Promesse tenue, j\'apprécie. Je vous fais un geste sur mes honoraires.', { mood: 'happy' });
+  }
+  const many = o.units.length > 1;
+  const opts = [
+    { label: `Accepter ${rateStr(base)}`, tags: [['+', 'confiance ' + A.name.split(' ')[0]]], r: base, ok: 1, trust: 0 },
+    { label: 'Proposer une exclusivité de 3 mois', tags: [['−', '1 point d\'honoraires'], ['+', 'vente plus rapide'], ['−', 'un seul agent']], r: base - 0.01, ok: 1, excl: true },
+  ];
+  if (many) opts.push({ label: 'Lui confier tous les lots', tags: [['−', '0,5 point d\'honoraires']], r: base - 0.005, ok: 1 });
+  if (t >= 3) opts.push({ label: 'Faire jouer la fidélité', tags: [['−', '1 point d\'honoraires'], ['+', 'confiance ' + t + '/5']], r: base - 0.01, ok: 1 });
+  opts.push({ label: `À prendre ou à laisser : ${rateStr(Math.max(0.02, base - 0.015))}`, tags: [['−', '1,5 point'], ['−', 'risque : vexer l\'agent']], r: base - 0.015, ok: 0.35 + 0.1 * t, risky: true });
+  const i = await UI.choose(`${A.name} propose ${rateStr(base)} d'honoraires sur « ${u.label} ». On négocie ?`, opts, { who: A.name });
+  if (i < 0) return null;
+  const c = opts[i];
+  let r = Math.max(0.02, c.r);
+  if (Math.random() < c.ok) {
+    if (i === 0) { G.addTrust(agent); await UI.say(A.name, 'Parfait, on travaille en confiance. Je m\'y mets dès aujourd\'hui.', { mood: 'happy' }); }
+    else { await UI.say(A.name, c.excl ? `Exclusivité ? Alors je descends à ${rateStr(r)} et je mets le bien en vitrine dès demain.` : `D'accord pour ${rateStr(r)}. Vous savez défendre vos intérêts !`); }
+    if (c.excl) u.excl = true;
+  } else {
+    G.trustDown(agent); G.remember(agent, 'honoraires', 'forcé');
+    await UI.say(A.name, `Non. Mes honoraires, c'est ${rateStr(base)}, comme tout le monde. Et la prochaine fois, un peu plus de respect.`, { mood: 'angry' });
+    r = base;
+  }
+  if (r < AGENTS[agent].rate - 1e-9) { G.badge('fees'); G.s.stats.fees += 1; }
+  return r;
 };
 
 G.salesDay = async pid => {
@@ -608,7 +723,7 @@ G.salesDay = async pid => {
   for (let ui = 0; ui < o.units.length; ui++) {
     const u = o.units[ui];
     if (u.status !== 'listed') continue;
-    const p = AGENTS[u.agent].speed * PRICE_LV[u.lv].f * (s.mode === 'kaizo' ? 0.7 : 1) * (o.worksDone ? 1 : 0.6) * ((o.opt && o.opt.speed) || 1);
+    const p = AGENTS[u.agent].speed * (u.excl ? 1.25 : 1) * PRICE_LV[u.lv].f * (s.mode === 'kaizo' ? 0.7 : 1) * (o.worksDone ? 1 : 0.6) * ((o.opt && o.opt.speed) || 1);
     if (Math.random() > p) continue;
     ev++;
     const early = o.worksDone ? 0 : 0.02 + 0.05 * (1 - (o.ch ? G.chProgress(o) : 0)); // sur plans, l'acquéreur négocie plus
@@ -638,7 +753,7 @@ G.acteVente = async (pid, ui) => {
     u.status = u.price ? 'listed' : 'none'; u.since = s.day;
     return G.notify(`L'acquéreur de « ${u.label} » n'a pas obtenu son prêt : la vente tombe. Le lot est remis en vente.`, 'Étude Tardieu');
   }
-  const fee = Math.round(u.sold * AGENTS[u.agent].rate);
+  const fee = Math.round(u.sold * (u.rate ?? AGENTS[u.agent].rate));
   u.status = 'sold'; o.proceeds += u.sold - fee; o.agentFees += fee;
   if (u.agent !== 'direct' && !o.used.includes(u.agent)) o.used.push(u.agent);
   G.log(`Vente signée : ${u.label} pour ${eur(u.sold)} (honoraires ${eur(fee)}).`);
@@ -662,6 +777,12 @@ G.settle = async pid => {
   if (back > 0) { FX.win(); E.burst('coin', 24); }
   s.yearProfit[year] = (s.yearProfit[year] || 0) + b.monProfit;
   s.opsDone++; if (G.isSoc()) s.sasOps++;
+  G.ensureCareer();
+  const grade = G.grade(b, o.prevision, o);
+  s.stats.profit += b.profit; s.stats.grades.push(grade);
+  G.xp(60 + Math.max(0, Math.min(300, b.profit / 1000)) + { A: 80, B: 50, C: 25, D: 10, E: 0 }[grade], 'opération soldée');
+  G.badge('revente'); if (b.ratio > 0.2) G.badge('marge20'); if (o.travauxPrevu > 0 && o.travaux <= o.travauxPrevu) G.badge('budget');
+  o.grade = grade;
   G.repUp(b.profit > 0 ? 10 : -5);
   for (const id of o.used) G.addTrust(id);
   ps.status = 'vendu'; ps.result = { profit: b.profit, net: b.net, ratio: b.ratio, days };
@@ -822,6 +943,7 @@ G.miniGame = async pid => {
     tranchee: 'On creuse la tranchée pour les réseaux. Ni trop, ni trop peu !',
   }[kind]);
   const sc = await MG.play(kind);
+  G.xp(sc * 30, 'coup de main');
   const lines = [];
   ch.superUntil = s.day + 13;
   if (lot.absent > 0 && sc >= 0.4) { lot.absent = 0; lines.push(`${CONTACTS[lot.art].name} revient sur le chantier, motivé par ton coup de main.`); }
