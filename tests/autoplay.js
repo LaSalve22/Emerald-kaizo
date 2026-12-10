@@ -20,6 +20,7 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
     UI.say = async (who, t) => { said.push((who ? who + ' : ' : '') + t); };
     UI.panel = async () => {};
     UI.flash = async () => {};
+    UI.celebrate = async () => {};
     MG.play = async () => 0.9;
     G.gameOver = async () => { said.push('!! faillite le ' + dateStr(G.s.day) + ' : ' + G.s.cash); };
     let CSQ = null;

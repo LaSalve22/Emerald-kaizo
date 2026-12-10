@@ -672,13 +672,15 @@ E.init = function (canvas) {
   requestAnimationFrame(E.loop);
 };
 
+E.zoom = 0;
+E.zoomIn = () => { E.zoom = performance.now(); };
 E.setSeason = s => { if (s !== Town.season) Town.build(s); };
 E.setScene = (scene, x, y, dir, npcs) => {
   E.scene = scene;
   const scr = E.cv && E.cv.parentElement; if (scr) scr.classList.toggle('tilt', scene.id === 'town');
   const p = E.player;
   Object.assign(p, { x, y, rx: x * T, ry: y * T, moving: false, t: 0, dec: null, e: 0 });
-  E.cam = null;
+  E.cam = null; E.auto = null; E.zoom = 0;
   if (dir != null) p.dir = dir;
   E.npcs = npcs || [];
 };
@@ -687,20 +689,67 @@ E.npcAt = (x, y) => E.npcs.find(n => n.visible !== false && n.x === x && n.y ===
 E.solid = (x, y) => E.scene.isSolid(x, y) || !!E.npcAt(x, y);
 E.facing = () => { const [dx, dy] = DIRS[E.player.dir]; return [E.player.x + dx, E.player.y + dy]; };
 
-E.press = k => { if (DIRKEYS.includes(k)) { E.order = E.order.filter(o => o !== k); E.order.push(k); E.player.turnHeld = 0; } E.held.add(k); };
+E.press = k => { if (DIRKEYS.includes(k)) { E.auto = null; E.order = E.order.filter(o => o !== k); E.order.push(k); E.player.turnHeld = 0; } E.held.add(k); };
 E.release = k => { E.held.delete(k); E.order = E.order.filter(o => o !== k); };
-E.clearInput = () => { E.held.clear(); E.order = []; };
+E.clearInput = () => { E.held.clear(); E.order = []; E.auto = null; };
+
+// ---------- toucher pour se déplacer : chemin le plus court (parcours en largeur sur les cases) ----------
+// Toucher une porte (ou un bâtiment) : on y va et on entre. Un PNJ ou un objet : on s'en approche et on interagit.
+E.auto = null;
+E.goTo = function (tx, ty) {
+  const sc = E.scene, p = E.player;
+  if (!sc || tx < 0 || ty < 0 || tx >= sc.w || ty >= sc.h) return false;
+  const anyDoor = (x, y) => [0, 1, 2, 3].some(d => sc.door(x, y, d));
+  let doorKey = anyDoor(tx, ty) ? tx + ',' + ty : null;
+  if (!doorKey && sc.id === 'town' && typeof BUILDINGS !== 'undefined') {
+    const b = BUILDINGS.find(b => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h);
+    const k = b && Object.keys(DOORS).find(k => DOORS[k] === b.id);
+    if (k) doorKey = k;
+  }
+  // un PNJ est dessiné une case au-dessus de ses pieds : on accepte le toucher sur sa tête
+  const npc = !doorKey && (E.npcAt(tx, ty) || E.npcAt(tx, ty + 1));
+  if (npc) { tx = npc.x; ty = npc.y; }
+  const solidT = !doorKey && E.solid(tx, ty);
+  if (!doorKey && !solidT && tx === p.x && ty === p.y) return false;
+  const W = sc.w, start = p.y * W + p.x, prev = new Map([[start, -1]]), q = [start];
+  let goal = null;
+  for (let qi = 0; qi < q.length && qi < 6000 && !goal; qi++) {
+    const cur = q[qi], cx = cur % W, cy = (cur / W) | 0;
+    for (let d = 0; d < 4; d++) {
+      const nx = cx + DIRS[d][0], ny = cy + DIRS[d][1], key = ny * W + nx;
+      if (doorKey && nx + ',' + ny === doorKey && sc.door(nx, ny, d)) { goal = { at: cur, last: d, door: true }; break; }
+      if (solidT && nx === tx && ny === ty) { goal = { at: cur, face: d, act: true }; break; }
+      if (prev.has(key) || nx < 0 || ny < 0 || nx >= W || ny >= sc.h) continue;
+      if (sc.door(nx, ny, d) || E.solid(nx, ny)) continue;
+      prev.set(key, cur);
+      if (!doorKey && !solidT && nx === tx && ny === ty) { goal = { at: key }; break; }
+      q.push(key);
+    }
+  }
+  if (!goal) { FX.bump(); return false; }
+  const steps = [];
+  for (let k = goal.at; prev.get(k) !== -1; k = prev.get(k)) {
+    const pk = prev.get(k), dx = (k % W) - (pk % W), dy = ((k / W) | 0) - ((pk / W) | 0);
+    steps.unshift(DIRS.findIndex(v => v[0] === dx && v[1] === dy));
+  }
+  if (goal.door) steps.push(goal.last);
+  E.order = [];
+  E.auto = { steps, face: goal.face, act: goal.act, run: steps.length > 9, tx, ty, t0: E.t };
+  return true;
+};
+const wantKey = () => E.order[E.order.length - 1] || (E.auto && E.auto.steps.length ? DIRKEYS[E.auto.steps[0]] : null);
 
 function startMove(p, d, carry, fromRest) {
   const [dx, dy] = DIRS[d];
   const nx = p.x + dx, ny = p.y + dy;
   const door = E.scene.door(nx, ny, d);
-  if (door) { E.clearInput(); FX.door(); E.onDoor && E.onDoor(door); return false; }
+  if (door) { E.clearInput(); E.zoomIn(); FX.door(); E.onDoor && E.onDoor(door); return false; }
   if (E.solid(nx, ny)) {
     if (p.bumpCd <= 0) { FX.bump(); p.bumpCd = 380; p.squash = 120; }
     return false;
   }
   p.fx = p.x; p.fy = p.y; p.x = nx; p.y = ny; p.moving = true; p.t = carry || 0; p.alt ^= 1;
+  if (typeof Snd !== 'undefined') Snd.sfx('step', E.scene.id === 'int');
   // démarrage depuis l'arrêt : légère accélération ; sinon vitesse constante d'une case à l'autre
   p.easeIn = !!fromRest; p.dec = null; p.e = 0;
   return true;
@@ -718,11 +767,18 @@ function stepEase(p) {
 E.update = function (dt) {
   const p = E.player;
   const busy = E.isBlocked();
-  const run = E.held.has('b');
+  const run = E.held.has('b') || !!(E.auto && E.auto.run && !E.order.length);
+  // un pas réussi consomme une étape du trajet automatique ; un pas bloqué l'annule
+  const go = (d, carry, rest) => {
+    const auto = !E.order.length && E.auto;
+    const ok = startMove(p, d, carry, rest);
+    if (auto && E.auto) { if (ok) E.auto.steps.shift(); else E.auto = null; }
+    return ok;
+  };
   const dur = run ? 110 : 180;
   p.bumpCd -= dt; if (p.squash) p.squash = Math.max(0, p.squash - dt);
   if (p.moving) {
-    const k0 = E.order[E.order.length - 1];
+    const k0 = wantKey();
     // touche relâchée en cours de pas : on finit la case en ralentissant au lieu de s'arrêter net
     if (!k0 && !p.dec && p.t >= 0.3 && p.t < 0.9) { const e0 = stepEase(p); p.dec = { e0, r: 1 - e0, u: 0 }; }
     if (p.dec) {
@@ -737,8 +793,8 @@ E.update = function (dt) {
       if (run) for (let i = 0; i < 2; i++) spawn({ kind: 'dust', x: p.rx + 6 + Math.random() * 4, y: p.ry + 16, vx: (Math.random() - 0.5) * 0.02, vy: -0.01, life: 300, size: 2 });
       const sc = E.scene;
       E.onStep && E.onStep(p.x, p.y);
-      const k = E.order[E.order.length - 1];
-      if (k && !busy && E.scene === sc) { p.dir = DIRKEYS.indexOf(k); startMove(p, p.dir, Math.min(carry, 0.5)); }
+      const k = wantKey();
+      if (k && !busy && E.scene === sc) { p.dir = DIRKEYS.indexOf(k); go(p.dir, Math.min(carry, 0.5)); }
     }
     if (p.moving) {
       const e = p.e = stepEase(p);
@@ -746,12 +802,18 @@ E.update = function (dt) {
     }
   }
   if (!p.moving && !busy) {
-    const k = E.order[E.order.length - 1];
+    const k = wantKey();
     if (k) {
       const d = DIRKEYS.indexOf(k);
-      if (d !== p.dir && !p.turnHeld) { p.dir = d; p.turnHeld = 1; p.turn = 70; }
+      if (!E.order.length) { p.dir = d; go(d, 0, true); }
+      else if (d !== p.dir && !p.turnHeld) { p.dir = d; p.turnHeld = 1; p.turn = 70; }
       else if (p.turn > 0) p.turn -= dt;
-      else startMove(p, d, 0, true);
+      else go(d, 0, true);
+    } else if (E.auto) {
+      // arrivé : on se tourne vers la cible et on interagit
+      const a = E.auto; E.auto = null;
+      if (a.face != null) p.dir = a.face;
+      if (a.act && window.press) window.press('a');
     }
   }
   // PNJ
@@ -777,7 +839,7 @@ E.interact = function () {
   if (E.player.moving) return;
   const [fx, fy] = E.facing();
   const door = E.scene.door(fx, fy, E.player.dir);
-  if (door) { FX.door(); return E.onDoor && E.onDoor(door); }
+  if (door) { E.zoomIn(); FX.door(); return E.onDoor && E.onDoor(door); }
   const n = E.npcAt(fx, fy);
   if (n) { n.dir = [1, 0, 3, 2][E.player.dir]; FX.tick(); return E.onTalk && E.onTalk(n); }
   if (E.scene.inspect) return E.scene.inspect(fx, fy) || E.scene.inspect(E.player.x, E.player.y);
@@ -861,13 +923,30 @@ E.render = function (dt) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = sc.bg || '#000'; ctx.fillRect(0, 0, W, H);
-  ctx.setTransform(S, 0, 0, S, -camX * S, -camY * S);
+  // petit zoom cinématique en passant une porte
+  let Z = 1;
+  if (E.zoom) { const k = Math.min(1, (performance.now() - E.zoom) / 260); Z = 1 + 0.12 * k * k; if (k >= 1 && performance.now() - E.zoom > 900) E.zoom = 0; }
+  ctx.setTransform(S * Z, 0, 0, S * Z, -camX * S * Z - (Z - 1) * W / 2, -camY * S * Z - (Z - 1) * H / 2);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   // décor fixe (peint en 3×) : seulement la partie visible
   const vx = Math.max(0, Math.floor(camX) - 1), vy = Math.max(0, Math.floor(camY) - 1);
   const vw = Math.min(sw - vx, VW + 3), vh = Math.min(sh - vy, VH + 3);
   if (vw > 0 && vh > 0) ctx.drawImage(sc.base, vx * R, vy * R, vw * R, vh * R, vx, vy, vw, vh);
   sc.under && sc.under(ctx, t, view);
+  // trajet du toucher-pour-se-déplacer : pointillés et cible
+  if (E.auto && E.auto.steps.length) {
+    let x = p.x, y = p.y;
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    E.auto.steps.forEach((d, i) => {
+      x += DIRS[d][0]; y += DIRS[d][1];
+      const pulse = 0.6 + 0.4 * Math.sin(t / 160 - i * 0.6);
+      ctx.globalAlpha = 0.35 + 0.45 * pulse; ctx.beginPath(); ctx.arc(x * T + 8, y * T + 9, 1.3, 0, 7); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    const r = 4 + Math.sin(t / 200) * 1.2;
+    ctx.strokeStyle = 'rgba(242,201,76,.9)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(E.auto.tx * T + 8, E.auto.ty * T + 10, r + 2, r, 0, 0, 7); ctx.stroke();
+  }
   // personnages, triés par profondeur
   const ents = [...E.npcs.filter(n => n.visible !== false), p].sort((a, b) => a.ry - b.ry);
   const blinkOn = ((t / 3200) % 1) > 0.965;

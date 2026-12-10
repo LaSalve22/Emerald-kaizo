@@ -1,6 +1,10 @@
 // Sauvegarde : stockage en ligne lié au compte (capacité « db » de la page publiée sur claude.ai),
 // avec le stockage local du navigateur en secours (ouverture du fichier en local).
-const Store = { db: null, uid: null, ready: null, queue: Promise.resolve(), pending: {}, timer: null };
+// Trois emplacements de partie : l'emplacement 1 garde les clés d'origine (anciennes sauvegardes intactes).
+const Store = { db: null, uid: null, ready: null, queue: Promise.resolve(), pending: {}, timer: null, slot: 1 };
+try { Store.slot = Math.min(3, Math.max(1, +localStorage.getItem('mdb-slot') || 1)); } catch (e) { /* rien */ }
+Store.useSlot = n => { Store.slot = n; try { localStorage.setItem('mdb-slot', String(n)); } catch (e) { /* rien */ } };
+const slotKey = (key, n) => (n || Store.slot) > 1 ? key + (n || Store.slot) : key;
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
 
@@ -21,18 +25,18 @@ Store.init = () => {
 
 Store.doc = key => Store.db.collection('data/users/' + Store.uid).doc(key);
 
-const localKey = key => key === 'manual' ? SAVE_MANUAL : SAVE_KEY;
-Store.localGet = key => { try { const j = localStorage.getItem(localKey(key)); return j ? JSON.parse(j) : null; } catch (e) { return null; } };
+const localKey = (key, n) => (key === 'manual' ? SAVE_MANUAL : SAVE_KEY) + ((n || Store.slot) > 1 ? '-s' + (n || Store.slot) : '');
+Store.localGet = (key, n) => { try { const j = localStorage.getItem(localKey(key, n)); return j ? JSON.parse(j) : null; } catch (e) { return null; } };
 Store.localSet = (key, obj) => { try { localStorage.setItem(localKey(key), JSON.stringify(obj)); return true; } catch (e) { return false; } };
 Store.localDel = key => { try { localStorage.removeItem(localKey(key)); } catch (e) { /* rien */ } };
 
 // Lit la sauvegarde la plus récente entre le compte et le navigateur
-Store.get = async key => {
-  const local = Store.localGet(key);
+Store.get = async (key, n) => {
+  const local = Store.localGet(key, n);
   let remote = null;
   if (await Store.ready) {
     try {
-      const snap = await withTimeout(Store.doc(key).get(), 10000);
+      const snap = await withTimeout(Store.doc(slotKey(key, n)).get(), 10000);
       if (snap && snap.exists) remote = JSON.parse(snap.data().json);
     } catch (e) { remote = null; }
   }
@@ -41,7 +45,8 @@ Store.get = async key => {
 };
 
 // Écritures en file : une seule à la fois, la dernière version gagne
-Store.write = (key, obj) => {
+Store.write = (key0, obj) => {
+  const key = slotKey(key0);
   Store.pending[key] = JSON.stringify(obj);
   Store.queue = Store.queue.then(async () => {
     const json = Store.pending[key];
@@ -63,8 +68,8 @@ Store.set = (key, obj, now) => {
 
 Store.del = async key => {
   Store.localDel(key);
-  delete Store.pending[key];
-  if (await Store.ready) { try { await Store.doc(key).delete(); } catch (e) { /* rien */ } }
+  delete Store.pending[slotKey(key)];
+  if (await Store.ready) { try { await Store.doc(slotKey(key)).delete(); } catch (e) { /* rien */ } }
 };
 
 Store.init();

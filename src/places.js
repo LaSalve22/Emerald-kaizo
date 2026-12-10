@@ -277,6 +277,7 @@ async function compromisScene() {
     if (r !== 1) return;
   }
   const c = ps.c;
+  await UI.celebrate({ stamp: 'SIGNÉ', title: 'Compromis signé', sub: p.name, amount: c.P, color: '#2e7d4f' });
   await UI.say('Maître Tardieu', `Signé ! ${G.isPro() ? "Pas de délai de rétractation pour vous : il ne protège que l'acquéreur non professionnel." : 'Vous disposez de 10 jours de rétractation, comme tout acquéreur non professionnel.'} Vous avez jusqu'au ${dateStr(c.deadline)} pour lever les conditions suspensives.`);
   const todo = ['trouver ton financement (Claire au Café, la banque, BriqueFund)'];
   if (s.urba) todo.push(c.cs.urba ? 'déposer ta déclaration préalable en mairie' : 'déposer ta DP en mairie (sans condition, tu pourras acheter avant… à tes risques)');
@@ -679,7 +680,12 @@ async function panelOptions() {
   await UI.panel('Options', `<div class="sim">
     <div class="row"><span class="lab">Vibrations</span>${seg('vib', [[true, 'Oui'], [false, 'Non']])}</div>
     <div class="row"><span class="lab">Secousses d'écran</span>${seg('shake', [[true, 'Oui'], [false, 'Non']])}</div>
-    <div class="row"><span class="lab">Vitesse du texte</span>${seg('text', [['lent', 'Lente'], ['normal', 'Normale'], ['rapide', 'Rapide']])}</div></div>
+    <div class="row"><span class="lab">Vitesse du texte</span>${seg('text', [['lent', 'Lente'], ['normal', 'Normale'], ['rapide', 'Rapide']])}</div>
+    <div class="row"><span class="lab">Taille du texte</span>${seg('big', [[false, 'Normale'], [true, 'Grande']])}</div>
+    <div class="row"><span class="lab">Toucher la carte pour aller</span>${seg('tap', [[true, 'Oui'], [false, 'Non']])}</div>
+    <div class="row"><span class="lab">Son</span>${seg('mute', [[false, 'Activé'], [true, 'Coupé']])}</div>
+    ${[['mus', 'Musique'], ['amb', 'Ambiance'], ['sfx', 'Effets'], ['voc', 'Voix (bips)']].map(([k, l]) => `<div class="row"><span class="lab">${l}</span><input type="range" class="vol" data-f data-vol="${k}" min="0" max="100" step="5" value="${Math.round(P[k] * 100)}" aria-label="${l}"></div>`).join('')}</div>
+    <p class="muted">Musique et sons sont créés en direct par le jeu. Sur iPhone, le son démarre au premier toucher et joue même en mode silencieux : utilise « Son : Coupé » pour le couper.</p>
     <p class="muted">Vibrations : téléphones Android (Chrome, Firefox) et manettes de jeu branchées sur ordinateur. L'iPhone ne laisse pas les pages web vibrer : les secousses d'écran prennent le relais.</p>`, body => {
     body.querySelectorAll('[data-k2]').forEach(b => b.addEventListener('click', () => {
       const k = b.dataset.k2, v = b.dataset.v;
@@ -688,9 +694,18 @@ async function panelOptions() {
       body.querySelectorAll(`[data-k2="${k}"]`).forEach(x => x.classList.toggle('on', x === b));
       if (k === 'vib' && P.vib) FX.vib([30, 40, 30], 0.6);
       if (k === 'shake' && P.shake) FX.shake(3, 250);
+      if (k === 'big') applyTextSize();
+      if (k === 'mute') { Snd.applyVol(); if (!P.mute) Snd.sfx('ok'); }
+    }));
+    body.querySelectorAll('[data-vol]').forEach(r => r.addEventListener('input', () => {
+      P[r.dataset.vol] = r.value / 100; FX.savePrefs(); Snd.applyVol();
+      if (r.dataset.vol === 'sfx') Snd.sfx('tick'); if (r.dataset.vol === 'voc') Snd.blip('Test');
     }));
   });
 }
+
+function applyTextSize() { document.documentElement.classList.toggle('bigtext', !!FX.prefs.big); }
+applyTextSize();
 
 // ---------- PNJ ----------
 function spawnTownsfolk() {
@@ -746,24 +761,44 @@ async function titleScreen() {
   wait.innerHTML = `<div class="logo"><small>${REGION}</small><h1>Marchand de Biens</h1><p>Édition Émeraude</p></div><p class="hint">Recherche de ta sauvegarde…</p>`;
   UI.screen.appendChild(wait);
   UI.stack.push({ el: wait, key: () => {} });
-  const saved = await G.load();
+  const slots = (await Promise.all([1, 2, 3].map(n => Store.get('auto', n)))).map(v => v && !v.over ? v : null);
   UI.stack.pop(); wait.remove();
+  const used = slots.map((v, i) => v && i + 1).filter(Boolean);
+  // la partie jouée en dernier en premier
+  used.sort((a, b) => (slots[b - 1].savedAt || 0) - (slots[a - 1].savedAt || 0));
   const el = document.createElement('div');
   el.className = 'title';
+  const touch = matchMedia('(pointer: coarse)').matches;
   el.innerHTML = `<div class="logo"><small>${REGION}</small><h1>Marchand de Biens</h1><p>Édition Émeraude</p></div>
-    <div class="tbtn">${saved && !saved.over ? `<button data-a="cont">Continuer : ${esc(saved.name)}, ${esc(dateShort(saved.day))}</button>` : ''}<button data-a="new">Nouvelle partie</button></div>
-    <p class="hint">Flèches ou ZQSD pour bouger · Espace : A · Échap : B · M : menu</p>`;
+    <div class="tbtn">${used.map(n => { const v = slots[n - 1]; return `<button data-a="cont" data-s="${n}">${used.length > 1 ? `<small>Partie ${n}</small>` : ''}Continuer : ${esc(v.name)}, ${esc(dateShort(v.day))}</button>`; }).join('')}<button data-a="new">Nouvelle partie</button></div>
+    <p class="hint">${touch ? 'Croix ou toucher la carte pour bouger · A : agir · B : retour · MENU' : 'Flèches ou ZQSD pour bouger · Espace : A · Échap : B · M : menu'}</p>`;
   UI.screen.appendChild(el);
   const choice = await new Promise(res => {
-    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => res(b.dataset.a)));
+    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => res(b)));
     const btns = [...el.querySelectorAll('button')]; let i = 0; btns[0].classList.add('cur');
     UI.stack.push({ el, key: k => {
-      if (k === 'up' || k === 'down') { btns[i].classList.remove('cur'); i = (i + (k === 'up' ? -1 : 1) + btns.length) % btns.length; btns[i].classList.add('cur'); }
-      if (k === 'a') res(btns[i].dataset.a);
+      if (k === 'up' || k === 'down') { btns[i].classList.remove('cur'); i = (i + (k === 'up' ? -1 : 1) + btns.length) % btns.length; btns[i].classList.add('cur'); Snd.sfx('move'); }
+      if (k === 'a') res(btns[i]);
     } });
   });
   UI.stack.pop(); el.remove();
-  if (choice === 'cont') { G.s = saved; G.migrate(); startWorld(); UI.toast(`Bon retour, ${G.s.name} !`); return; }
+  Snd.sfx('ok');
+  if (choice.dataset.a === 'cont') {
+    const n = +choice.dataset.s;
+    Store.useSlot(n); G.s = slots[n - 1]; G.migrate(); startWorld(); UI.toast(`Bon retour, ${G.s.name} !`); Tuto.start(); return;
+  }
+  // nouvelle partie : premier emplacement libre, sinon on demande laquelle remplacer
+  let n = [1, 2, 3].find(k => !slots[k - 1]);
+  if (used.length) {
+    const i = await UI.choose('Sur quel emplacement commencer la nouvelle partie ?', [1, 2, 3].map(k => {
+      const v = slots[k - 1];
+      return v ? { label: `Partie ${k} : ${v.name}, ${dateShort(v.day)}`, note: 'sera effacée' } : { label: `Partie ${k} : libre` };
+    }));
+    if (i < 0) return titleScreen();
+    n = i + 1;
+    if (slots[i] && await UI.choose(`Effacer la partie de ${slots[i].name} ?`, ['Non', 'Oui, effacer']) !== 1) return titleScreen();
+  }
+  Store.useSlot(n || 1);
   await newGame();
 }
 
@@ -793,7 +828,49 @@ async function newGame() {
     await UI.say('Marc Taurel', `(au téléphone) ${v.name} ? Marc, ton coach Greenbull ! Pose tes affaires à la coloc et passe me voir à l'incubateur, le grand bâtiment vert au nord. On va faire de toi un marchand de biens !`);
     G.log(`Arrivée à ${TOWN}. Objectif : devenir marchand de biens.`);
   });
+  G.s.tuto = 0;
+  Tuto.start();
 }
+
+// ---------- tutoriel guidé (non bloquant) jusqu'à l'incubateur ----------
+// Une bulle en haut de l'écran et un halo sur l'élément à utiliser ; chaque étape se valide en jouant.
+const Tuto = { el: null, timer: null, from: null };
+Tuto.steps = [
+  { sel: () => matchMedia('(pointer: coarse)').matches ? '.dpad' : null,
+    text: () => matchMedia('(pointer: coarse)').matches ? 'Glisse ton pouce sur la croix pour marcher… ou touche un endroit de la carte : tu t\'y rends tout seul.' : 'Flèches (ou ZQSD) pour marcher. Tu peux aussi cliquer sur la carte : tu t\'y rends tout seul.',
+    done: () => Math.abs(E.player.x - Tuto.from.x) + Math.abs(E.player.y - Tuto.from.y) >= 3 },
+  { sel: () => '.compass', text: () => 'Le losange ◆ de la boussole montre ton objectif : l\'incubateur Greenbull, le grand bâtiment vert au nord.',
+    done: () => { const b = BMAP.greenbull; return Math.abs(E.player.x - (b.x + b.door)) + Math.abs(E.player.y - (b.y + b.h)) <= 3; } },
+  { sel: () => '.ab .a', text: () => matchMedia('(pointer: coarse)').matches ? 'Face à la porte, appuie sur A pour entrer (ou touche simplement la porte).' : 'Face à la porte, appuie sur Espace (A) pour entrer.',
+    done: () => G.s.missions.m1 !== 'active' || !!UI.screen.querySelector('.scene') },
+];
+Tuto.start = () => {
+  if (!G.s || G.s.tuto == null || G.s.tuto >= Tuto.steps.length) return;
+  Tuto.from = { x: E.player.x, y: E.player.y };
+  clearInterval(Tuto.timer);
+  Tuto.timer = setInterval(Tuto.tick, 250);
+};
+Tuto.spot = sel => {
+  document.querySelectorAll('.tspot').forEach(x => { if (!sel || !x.matches(sel)) x.classList.remove('tspot'); });
+  if (sel) { const t = document.querySelector(sel); if (t) t.classList.add('tspot'); }
+};
+Tuto.tick = () => {
+  const s = G.s;
+  if (!s || s.tuto == null || s.tuto >= Tuto.steps.length) { Tuto.end(); return; }
+  const st = Tuto.steps[s.tuto];
+  if (st.done()) {
+    s.tuto++; Snd.sfx('find'); Tuto.from = { x: E.player.x, y: E.player.y };
+    if (s.tuto >= Tuto.steps.length) { Tuto.end(); UI.toast('Tutoriel terminé : à toi de jouer !'); }
+    return;
+  }
+  const hide = UI.active() || G.busy > 0 || !!UI.screen.querySelector('.title, .scene, .battle, .panel');
+  if (!Tuto.el) { Tuto.el = document.createElement('div'); Tuto.el.className = 'tuto'; UI.screen.appendChild(Tuto.el); }
+  Tuto.el.hidden = hide;
+  const txt = `<b>${s.tuto + 1}/${Tuto.steps.length}</b> ${esc(st.text())}`;
+  if (Tuto.el.innerHTML !== txt) { Tuto.el.innerHTML = txt; Tuto.el.classList.remove('pop'); void Tuto.el.offsetWidth; Tuto.el.classList.add('pop'); }
+  Tuto.spot(hide ? null : st.sel());
+};
+Tuto.end = () => { clearInterval(Tuto.timer); Tuto.spot(null); if (Tuto.el) { Tuto.el.remove(); Tuto.el = null; } if (G.s) G.s.tuto = Tuto.steps.length; };
 
 // ---------- entrées ----------
 const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', z: 'up', w: 'up', s: 'down', q: 'left', a: 'left', d: 'right', ' ': 'a', Enter: 'a', k: 'a', Escape: 'b', x: 'b', Backspace: 'b', j: 'b', m: 'start', Tab: 'start' };
@@ -846,6 +923,17 @@ document.querySelectorAll('[data-k]:not(.dpad [data-k])').forEach(b => {
   const up = () => release(k);
   b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
 });
+
+// toucher (ou cliquer) la carte : le personnage s'y rend tout seul
+(() => {
+  const cv = document.getElementById('cv');
+  cv.addEventListener('pointerdown', e => {
+    if (FX.prefs.tap === false || !G.s || G.busy || UI.active() || !E.view || !E.scene) return;
+    const r = cv.getBoundingClientRect();
+    const gx = (e.clientX - r.left) / r.width * VW + E.view.x, gy = (e.clientY - r.top) / r.height * VH + E.view.y;
+    if (E.goTo(Math.floor(gx / T), Math.floor((gy + 2) / T))) FX.tick();
+  });
+})();
 
 UI.init(document.getElementById('screen'), document.getElementById('panels'));
 UI.initHud();

@@ -1,6 +1,6 @@
 // Retours physiques : vibrations (téléphone), vibrations de manette (ordinateur), secousses d'écran.
 // Et la manette elle-même : croix, stick, A, B, Start.
-const FX = { prefs: { vib: true, shake: true, text: 'normal' }, shakeT: 0, shakeAmp: 0 };
+const FX = { prefs: { vib: true, shake: true, text: 'normal', tap: true, big: false }, shakeT: 0, shakeAmp: 0 };
 
 try { Object.assign(FX.prefs, JSON.parse(localStorage.getItem('mdb-prefs') || '{}')); } catch (e) { /* rien */ }
 FX.savePrefs = () => { try { localStorage.setItem('mdb-prefs', JSON.stringify(FX.prefs)); } catch (e) { /* rien */ } };

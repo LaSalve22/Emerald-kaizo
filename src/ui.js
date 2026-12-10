@@ -1,8 +1,12 @@
 // Interface : boîtes de dialogue avec portraits, menus, panneaux, notifications.
 const UI = { stack: [], screen: null, panels: null, hudEl: null, locEl: null };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const eur = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('fr-FR') + ' €';
-const pct = r => (r * 100).toFixed(1).replace('.', ',') + ' %';
+// espaces insécables : un montant ne se coupe jamais en fin de ligne (« 92 / 000 € »)
+const eur = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('fr-FR').replace(/\s/g, '\u202f') + '\u00a0€';
+const pct = r => (r * 100).toFixed(1).replace('.', ',') + '\u00a0%';
+// idem pour les montants écrits en toutes lettres dans les textes (« 98 000 € », « 15 % »)
+const nbsp = t => String(t).replace(/(\d) (?=\d{3}\b)/g, '$1\u202f').replace(/ ([€%])/g, '\u00a0$1');
+const snd = (k, a) => { if (typeof Snd !== 'undefined') Snd.sfx(k, a); };
 
 UI.init = function (screen, panels) {
   UI.screen = screen; UI.panels = panels;
@@ -77,7 +81,7 @@ function pushLayer(el, key, host) {
 
 function pages(text) {
   const out = []; let cur = '';
-  for (const s of String(text).split(/(?<=[.!?…])\s+/)) {
+  for (const s of nbsp(text).split(/(?<=[.!?…])\s+/)) {
     if ((cur + ' ' + s).trim().length > 150 && cur) { out.push(cur.trim()); cur = s; } else cur += ' ' + s;
   }
   if (cur.trim()) out.push(cur.trim());
@@ -122,10 +126,16 @@ UI.say = function (who, text) {
       clearInterval(timer);
       const step = { lent: 1, normal: 2, rapide: 4 }[FX.prefs.text] || 2;
       el.classList.add('talk');
-      timer = setInterval(() => { n += step; txt.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(timer); el.classList.add('done'); el.classList.remove('talk'); } }, 16);
+      let nb = 0;
+      timer = setInterval(() => {
+        n += step; txt.textContent = full.slice(0, n);
+        if (++nb % 3 === 0 && /\S/.test(full[n - 1] || '') && typeof Snd !== 'undefined') Snd.blip(who);
+        if (n >= full.length) { clearInterval(timer); el.classList.add('done'); el.classList.remove('talk'); }
+      }, 16);
     };
     const adv = () => {
       if (n < full.length) { n = full.length; txt.textContent = full; clearInterval(timer); el.classList.add('done'); el.classList.remove('talk'); return; }
+      snd('tick');
       if (++i < pg.length) return start();
       clearInterval(timer); close(); res();
     };
@@ -142,20 +152,20 @@ UI.choose = function (prompt, options, o = {}) {
     wrap.className = 'choose' + (o.wide ? ' wide' : '');
     const opts = options.map(x => typeof x === 'string' ? { label: x } : x);
     const pt = prompt ? ptHTML(o.who) : '';
-    wrap.innerHTML = (prompt ? `<div class="dlg done${pt ? ' haspt still' : ''}">${pt}${o.who ? `<div class="who">${esc(o.who)}</div>` : ''}<div class="txt">${esc(prompt)}</div></div>` : '') +
-      `<div class="menu" role="listbox">${opts.map((x, i) => `<div class="it${x.disabled ? ' off' : ''}" data-i="${i}"><span class="lb">${esc(x.label)}</span>${x.note ? `<span class="nt">${esc(x.note)}</span>` : ''}</div>`).join('')}</div>`;
+    wrap.innerHTML = (prompt ? `<div class="dlg done${pt ? ' haspt still' : ''}">${pt}${o.who ? `<div class="who">${esc(o.who)}</div>` : ''}<div class="txt">${esc(nbsp(prompt))}</div></div>` : '') +
+      `<div class="menu" role="listbox">${opts.map((x, i) => `<div class="it${x.disabled ? ' off' : ''}" data-i="${i}"><span class="lb">${esc(nbsp(x.label))}</span>${x.note ? `<span class="nt">${esc(nbsp(x.note))}</span>` : ''}</div>`).join('')}</div>`;
     const items = [...wrap.querySelectorAll('.it')];
     let cur = Math.max(0, opts.findIndex(x => !x.disabled));
     const paint = () => items.forEach((it, i) => { it.classList.toggle('cur', i === cur); if (i === cur) it.scrollIntoView({ block: 'nearest' }); });
     const pick = i => {
-      if (opts[i].disabled) { if (opts[i].why) UI.toast(opts[i].why); return; }
-      close(); res(i);
+      if (opts[i].disabled) { snd('bump'); if (opts[i].why) UI.toast(opts[i].why); return; }
+      snd('ok'); close(); res(i);
     };
     const close = pushLayer(wrap, k => {
-      if (k === 'up') { cur = (cur - 1 + opts.length) % opts.length; paint(); }
-      else if (k === 'down') { cur = (cur + 1) % opts.length; paint(); }
+      if (k === 'up') { cur = (cur - 1 + opts.length) % opts.length; paint(); snd('move'); }
+      else if (k === 'down') { cur = (cur + 1) % opts.length; paint(); snd('move'); }
       else if (k === 'a') pick(cur);
-      else if (k === 'b' && o.cancel !== false) { close(); res(-1); }
+      else if (k === 'b' && o.cancel !== false) { snd('back'); close(); res(-1); }
     });
     items.forEach((it, i) => it.addEventListener('click', () => { cur = i; paint(); pick(i); }));
     paint();
@@ -170,7 +180,7 @@ UI.panel = function (title, html, mount) {
     el.innerHTML = `<div class="ph"><h2>${esc(title)}</h2><button class="x" data-f>Fermer (B)</button></div><div class="pb">${html}</div>`;
     const body = el.querySelector('.pb');
     let done = false;
-    const finish = v => { if (done) return; done = true; close(); res(v); };
+    const finish = v => { if (done) return; done = true; snd('back'); close(); res(v); };
     el.querySelector('.x').addEventListener('click', () => finish());
     const focusables = () => [...el.querySelectorAll('[data-f]:not([disabled])')];
     let fi = -1;
@@ -191,6 +201,54 @@ UI.toast = function (msg) {
   UI.screen.appendChild(t);
   setTimeout(() => t.classList.add('out'), 2200);
   setTimeout(() => t.remove(), 2700);
+};
+
+// Célébration : tampon, confettis, montant qui défile. Se ferme d'un toucher (ou tout seul).
+// o = { stamp: 'SIGNÉ', title, sub, amount, color }
+UI.celebrate = function (o) {
+  return new Promise(res => {
+    const el = document.createElement('div');
+    el.className = 'celeb';
+    el.innerHTML = `<canvas></canvas><div class="cb"><div class="stamp" style="--c:${o.color || '#d6453d'}">${esc(o.stamp || 'SIGNÉ')}</div>
+      <div class="ct">${esc(o.title || '')}</div>${o.sub ? `<div class="cs">${esc(o.sub)}</div>` : ''}${o.amount != null ? `<div class="ca">${eur(0)}</div>` : ''}<div class="cn">Toucher pour continuer</div></div>`;
+    const cv = el.querySelector('canvas'), amt = el.querySelector('.ca');
+    let done = false, raf = 0, t0 = performance.now();
+    const finish = () => { if (done) return; done = true; cancelAnimationFrame(raf); clearTimeout(auto); el.classList.add('out'); setTimeout(() => { close(); res(); }, 260); };
+    const close = pushLayer(el, k => { if ((k === 'a' || k === 'b') && performance.now() - t0 > 400) finish(); });
+    el.addEventListener('click', () => { if (performance.now() - t0 > 400) finish(); });
+    const auto = setTimeout(finish, o.amount != null ? 3400 : 2600);
+    snd('stamp'); FX.vib([40, 30, 90], 1); FX.shake(4, 260);
+    setTimeout(() => snd('fanfare'), 220);
+    // confettis
+    const r = el.getBoundingClientRect(), W = cv.width = Math.round(r.width), H = cv.height = Math.round(r.height);
+    const c = cv.getContext('2d'), cols = ['#f2c94c', '#3fbf5b', '#2f8cff', '#e8404a', '#ffffff', '#16a085'];
+    const parts = Array.from({ length: 90 }, () => ({ x: W / 2 + (Math.random() - 0.5) * W * 0.2, y: H * 0.42, vx: (Math.random() - 0.5) * 9, vy: -4 - Math.random() * 8, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, w: 4 + Math.random() * 5, col: cols[(Math.random() * cols.length) | 0] }));
+    let popped = 0;
+    const frame = now => {
+      const k = (now - t0) / 1000;
+      c.clearRect(0, 0, W, H);
+      for (const p of parts) { p.vy += 0.25; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr; c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.fillStyle = p.col; c.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); c.restore(); }
+      if (popped < 6 && k > 0.15 + popped * 0.07) { popped++; snd('pop'); }
+      if (amt) {
+        const u = Math.min(1, Math.max(0, (k - 0.5) / 1.3)), e = 1 - Math.pow(1 - u, 3);
+        const v = Math.round(o.amount * e / 10) * 10;
+        const txt = (o.amount >= 0 ? '+' : '') + eur(u >= 1 ? o.amount : v);
+        if (amt.textContent !== txt) { amt.textContent = txt; if (u < 1 && (now | 0) % 3 === 0) snd('count'); }
+        if (u >= 1 && !amt.classList.contains('fin')) { amt.classList.add('fin'); snd('money'); }
+      }
+      if (k < 4) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  });
+};
+
+// Petit pictogramme « sauvegardé » en coin d'écran
+UI.saved = function () {
+  if (!UI.screen || Date.now() - (UI.savedAt || 0) < 4000) return;
+  UI.savedAt = Date.now();
+  let el = UI.screen.querySelector('.svd');
+  if (!el) { el = document.createElement('div'); el.className = 'svd'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<i></i>'; UI.screen.appendChild(el); }
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
 };
 
 UI.flash = function () {

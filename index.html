@@ -346,6 +346,67 @@ img.pti{image-rendering:auto!important;border-radius:12px;object-fit:cover;backg
   #hud{top:8.5%}
   .quest b{font-size:.8em}.quest span{font-size:.74em}
 }
+/* ---- lot 1 : jus, célébrations, tutoriel, accessibilité ---- */
+.dpad button,.ab button,.ss button,.tbtn button,.seg button,.menu .it,.x,.go{transition:transform .09s cubic-bezier(.3,.7,.4,1),filter .09s}
+.dpad button:active,.dpad button.on,.ab button:active,.ss button:active,.tbtn button:active,.seg button:active,.menu .it:active,.go:active{transform:scale(.93);filter:brightness(1.25)}
+.tbtn button small{display:block;font-size:.62em;opacity:.75;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.panel{animation:pin .32s cubic-bezier(.2,.9,.25,1)}
+@keyframes pin{from{transform:translateY(6%) scale(.98);opacity:0}to{transform:none;opacity:1}}
+.choose .menu{animation:pin .22s cubic-bezier(.2,.9,.25,1)}
+.scene{animation:scin .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes scin{from{opacity:0;transform:scale(1.12)}to{opacity:1;transform:none}}
+input.vol{flex:1;min-width:8em;accent-color:#2e7d4f;height:28px}
+html.bigtext .screen{font-size:clamp(14px,3.1cqi,22px)}
+html.bigtext .dlg .txt,html.bigtext .menu{font-size:1.06em}
+/* célébration (signature, acte, vente) */
+.celeb{position:absolute;inset:0;z-index:60;background:radial-gradient(ellipse at 50% 45%,rgba(20,30,25,.55),rgba(5,8,7,.85));display:flex;align-items:center;justify-content:center;animation:cbin .25s ease-out;cursor:pointer}
+.celeb.out{animation:cbout .26s forwards}
+.celeb canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.celeb .cb{position:relative;text-align:center;color:#fff;display:flex;flex-direction:column;align-items:center;gap:.35em}
+.celeb .stamp{font-weight:900;font-size:2.6em;letter-spacing:.08em;color:var(--c);border:.12em solid var(--c);border-radius:.18em;padding:.02em .4em;background:rgba(255,255,255,.92);transform:rotate(-8deg);animation:stamp .42s cubic-bezier(.2,1.6,.4,1) both;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.celeb .ct{font-weight:900;font-size:1.35em;text-shadow:0 2px 8px rgba(0,0,0,.6);animation:cbup .4s .25s both}
+.celeb .cs{font-size:.85em;opacity:.85;animation:cbup .4s .35s both;max-width:90%}
+.celeb .ca{font-weight:900;font-size:2em;color:#ffd978;font-variant-numeric:tabular-nums;text-shadow:0 3px 12px rgba(0,0,0,.6);animation:cbup .4s .45s both}
+.celeb .ca.fin{animation:capop .35s}
+.celeb .cn{font-size:.65em;opacity:.6;margin-top:.6em;animation:cbup .4s 1.2s both}
+@keyframes stamp{from{transform:rotate(-20deg) scale(3);opacity:0}70%{opacity:1}to{transform:rotate(-8deg) scale(1)}}
+@keyframes cbin{from{opacity:0}}
+@keyframes cbout{to{opacity:0;transform:scale(1.04)}}
+@keyframes cbup{from{opacity:0;transform:translateY(40%)}}
+@keyframes capop{50%{transform:scale(1.18)}}
+/* négociation : chiffres flottants, flash, bannière, barre de dégâts retardée */
+.battle .bar i{position:relative}
+.battle .bar u{position:absolute;left:2px;top:2px;bottom:2px;width:100%;background:#fff3b0;border-radius:2px;transition:width .6s .45s cubic-bezier(.3,.7,.3,1);max-width:calc(100% - 4px)}
+.battle .bar b{position:relative;transition:width .45s cubic-bezier(.2,.9,.25,1)}
+.battle .spr.wh{filter:brightness(2.6) saturate(0)}
+.battle.kick{animation:kick .32s}
+@keyframes kick{20%{transform:translate(-1.2%,.6%)}40%{transform:translate(1%,-.8%)}60%{transform:translate(-.6%,.4%)}}
+.bfloat{position:absolute;z-index:8;font-weight:900;font-size:1.6em;color:#ff6b5e;text-shadow:0 2px 0 #3a0a06,0 0 12px rgba(0,0,0,.5);pointer-events:none;animation:bfl 1.2s cubic-bezier(.2,.8,.3,1) forwards}
+.bfloat.opp{right:16%;top:16%}.bfloat.me{left:14%;top:44%}
+.bfloat.big{font-size:2.3em;color:#ffd24a}
+.bfloat.up{color:#6fe08a}
+@keyframes bfl{0%{transform:translateY(30%) scale(.6);opacity:0}15%{transform:translateY(0) scale(1.15);opacity:1}30%{transform:scale(1)}100%{transform:translateY(-120%);opacity:0}}
+.bban{position:absolute;left:50%;top:38%;z-index:9;transform:translateX(-50%);white-space:nowrap;font-weight:900;font-size:1.25em;color:#3a2a00;background:linear-gradient(90deg,#f2c94c,#ffe08a,#f2c94c);padding:.25em 1em;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.45);animation:bban 1.5s cubic-bezier(.2,1.4,.4,1) forwards;pointer-events:none}
+@keyframes bban{0%{transform:translateX(-50%) scale(.3) rotate(-6deg);opacity:0}15%{transform:translateX(-50%) scale(1.1) rotate(-3deg);opacity:1}25%{transform:translateX(-50%) scale(1) rotate(-3deg)}85%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1) rotate(-3deg) translateY(-30%)}}
+/* sauvegarde automatique */
+.svd{position:absolute;right:2.2%;bottom:3%;z-index:25;width:1.3em;height:1.3em;opacity:0;pointer-events:none}
+.svd i{position:absolute;inset:0;border:2px solid #fff;border-radius:3px;background:linear-gradient(#fff 0 32%,transparent 32%);box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.svd i::after{content:"";position:absolute;left:28%;right:28%;bottom:12%;height:30%;background:#fff;border-radius:1px}
+.svd.on{animation:svd 1.6s ease}
+@keyframes svd{15%,70%{opacity:.85}100%{opacity:0}}
+/* tutoriel */
+.tuto{position:absolute;left:0;right:0;bottom:5%;margin:0 auto;z-index:24;width:fit-content;max-width:84%;box-sizing:border-box;background:rgba(10,20,16,.82);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:.5em .9em;font-size:.82em;line-height:1.35;box-shadow:0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none}
+.tuto b{display:inline-block;background:var(--gold);color:#3a2a00;border-radius:999px;padding:0 .5em;margin-right:.35em;font-size:.85em}
+.tuto.pop{animation:tpop .35s cubic-bezier(.2,.9,.25,1)}
+@keyframes tpop{from{transform:translateY(30%);opacity:0}}
+.tspot:not(.compass){position:relative;z-index:5;animation:tspot 1.3s ease-in-out infinite;border-radius:12px}
+.dpad.tspot{border-radius:16px}
+.ab .a.tspot{border-radius:999px}
+.compass.tspot{border-bottom-color:#f2c94c}
+.compass.tspot .cobj{animation:cobj .9s ease-in-out infinite;color:#ffd24a}
+@keyframes cobj{50%{transform:translateX(-50%) scale(1.6)}}
+@keyframes tspot{0%,100%{box-shadow:0 0 0 2px rgba(242,201,76,.9),0 0 0 0 rgba(242,201,76,.55)}50%{box-shadow:0 0 0 2px rgba(242,201,76,.9),0 0 0 12px rgba(242,201,76,0)}}
+@media(prefers-reduced-motion:reduce){.celeb .stamp,.celeb .ct,.celeb .cs,.celeb .ca,.bfloat,.bban,.tspot,.panel,.battle.kick{animation:none}}
 </style>
 </head>
 <body>
@@ -373,6 +434,7 @@ img.pti{image-rendering:auto!important;border-radius:12px;object-fit:cover;backg
 <script src="src/data.js"></script>
 <script src="src/store.js"></script>
 <script src="src/fx.js"></script>
+<script src="src/audio.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/ui.js"></script>
 <script src="src/minigames.js"></script>

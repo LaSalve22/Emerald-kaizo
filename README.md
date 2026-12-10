@@ -28,6 +28,7 @@ relancer `python3 tools/build_sw.py` pour mettre à jour le cache hors connexion
 | `src/data.js` | Personnages, biens, missions, quiz |
 | `src/store.js` | Sauvegarde sur le compte claude.ai (stockage local en secours) |
 | `src/fx.js` | Vibrations (téléphone, manette), secousses d'écran, manette de jeu |
+| `src/audio.js` | Musique et sons synthétisés en direct (Web Audio) : morceau par lieu, ambiances, effets, bips de dialogue |
 | `src/engine.js` | Scènes (ville, intérieurs), tuiles et sprites dessinés en code, saisons, animations, déplacements fluides |
 | `src/interior.js` | Visites : intérieurs des biens, constats à relever, vendeur, plan coté |
 | `src/works.js` | Postes de travaux, options de valorisation (DPE), annuaire des artisans, devis |
@@ -56,5 +57,6 @@ node tests/smoke.js          # navigateur : titre, ville, incubateur (Playwright
 node tests/autoplay.js       # partie automatique : 2 opérations complètes (Playwright)
 node tests/save.js           # sauvegarde en ligne simulée, rechargement de la partie (Playwright)
 node tests/visit.js          # visite d'un bien : constats, vendeur, plan, options, devis, sortie (Playwright)
+node tests/lot1.js           # iPhone simulé : son, tutoriel, toucher-pour-aller, célébration, négociation, 3 emplacements (Playwright)
 node tests/v3.js             # petits biens, intérieurs atteignables, conditions suspensives, précommercialisation, mini-jeux (Playwright)
 ```

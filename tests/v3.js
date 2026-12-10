@@ -17,6 +17,7 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
     UI.stack.length = 0; document.querySelector('.title').remove();
     UI.say = async (who, t) => { said.push((who ? who + ' : ' : '') + t); };
     UI.flash = async () => {};
+    UI.celebrate = async () => {};
     let pick = () => 0;
     UI.choose = async (prompt, opts) => pick(prompt, opts.map(x => typeof x === 'string' ? x : x.label));
     G.s = G.newState('Test', 'hero1', 'normal'); G.initProps(); startWorld();

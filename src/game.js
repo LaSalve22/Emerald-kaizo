@@ -113,6 +113,7 @@ G.save = () => {
   G.s.pos = IV.active ? { x: IV.active.town.x, y: IV.active.town.y, dir: 0 } : { x: E.player.x, y: E.player.y, dir: E.player.dir };
   G.s.savedAt = Date.now();
   Store.set('auto', G.s);
+  UI.saved();
 };
 // Sauvegarde immédiate (manuelle) : renvoie true si elle est bien enregistrée sur le compte
 G.saveManual = async () => {
@@ -472,6 +473,7 @@ G.acte = async pid => {
     }
   }
   G.log(`Acte signé : ${p.name} pour ${eur(c.P)}. Apport versé : ${eur(apport)}.`);
+  await UI.celebrate({ stamp: 'ACTE', title: 'Tu es propriétaire !', sub: p.name, amount: c.P, color: '#1f5fae' });
   await G.say('Maître Tardieu', `Et voilà, vous êtes propriétaire de « ${p.name} » ! Prix ${eur(c.P)}, frais d'acte ${eur(b.notaire)}${G.isPro() ? ' (taux réduit marchand de biens)' : ' (plein tarif : tu n\'as pas de statut pro !)'}. Financement : ${fin.label}. Apport versé : ${eur(apport)}.`);
   if (c.urba && c.urba.status !== 'purge') await G.say(null, `Attention : tu as acheté sans attendre ton autorisation d'urbanisme (${c.urba.status === 'none' ? 'dossier à déposer en mairie' : 'en cours'}). Pas de chantier tant qu'elle n'est pas purgée. En cas de refus, il faudra changer de stratégie.`);
   if (strat.lots && strat.lots.length) await G.say(null, `Prochaine étape : lancer le chantier sur place (budget prévu ${eur(travaux)}). Tu peux précommercialiser tes lots dès maintenant, sur plans.`);
@@ -666,7 +668,7 @@ G.settle = async pid => {
   G.log(`Opération soldée : ${p.name}. Marge ${eur(b.profit)} (${pct(b.ratio)}), net pour toi ${eur(b.net)}.`);
   if (s.missions.m5 !== 'done') G.mission('m5', 'done');
   G.refreshSigns();
-  await UI.flash();
+  await UI.celebrate({ stamp: 'VENDU', title: 'Opération soldée', sub: `${p.name} · marge ${eur(b.profit)}`, amount: back, color: back >= 0 ? '#c8961e' : '#d6453d' });
   await G.say('Maître Tardieu', `Dernier acte signé pour « ${p.name} ». Après remboursement du financement, voici ce qui revient sur ton compte : ${eur(back)}.`);
   await G.showBilanReel(pid, b);
   if (s.missions.m7 === 'active' && s.opsDone >= 3 && s.sasOps >= 1) await G.cityDone();

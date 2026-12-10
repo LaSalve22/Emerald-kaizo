@@ -7,23 +7,41 @@ function battleScreen(opp, oppPal, oppBar, me, meBar, bg = 'salon') {
   const ok = UI.portraitKey(opp) || (PORTRAITS.includes(oppPal) ? oppPal : 'vendeur');
   el.innerHTML = `
     <div class="bg" style="background-image:url(assets/bg/${bg}.webp)"></div>
-    <div class="card opp"><div class="nm">${esc(opp)}</div><div class="bar"><span>${esc(oppBar)}</span><i><b></b></i></div></div>
+    <div class="card opp"><div class="nm">${esc(opp)}</div><div class="bar"><span>${esc(oppBar)}</span><i><u></u><b></b></i></div></div>
     <div class="spr opp"><img src="${UI.portraitURL(ok)}" alt=""></div>
     <div class="spr me"><img src="${UI.portraitURL(G.s.look)}" alt=""></div>
-    <div class="card me"><div class="nm">${esc(me)}</div><div class="bar"><span>${esc(meBar)}</span><i><b></b></i></div><div class="sub"></div></div>`;
+    <div class="card me"><div class="nm">${esc(me)}</div><div class="bar"><span>${esc(meBar)}</span><i><u></u><b></b></i></div><div class="sub"></div></div>`;
   UI.screen.appendChild(el);
   FX.vib([40, 60, 40], 0.6);
-  const bars = el.querySelectorAll('.bar b');
+  const bars = el.querySelectorAll('.bar b'), ghosts = el.querySelectorAll('.bar u');
+  // texte qui jaillit au-dessus d'un portrait (dégâts, bonus)
+  const float = (who, text, cls = '') => {
+    const f = document.createElement('div'); f.className = 'bfloat ' + who + ' ' + cls; f.textContent = text;
+    el.appendChild(f); setTimeout(() => f.remove(), 1300);
+  };
   return {
     el,
     set(oppV, meV, sub) {
-      bars[0].style.width = Math.max(0, oppV) + '%';
+      bars[0].style.width = ghosts[0].style.width = Math.max(0, oppV) + '%';
       bars[0].className = oppV < 25 ? 'lo' : oppV < 55 ? 'mid' : '';
-      bars[1].style.width = Math.max(0, meV) + '%';
+      bars[1].style.width = ghosts[1].style.width = Math.max(0, meV) + '%';
       bars[1].className = meV < 25 ? 'lo' : meV < 55 ? 'mid' : '';
       if (sub != null) el.querySelector('.sub').textContent = sub;
     },
-    hit(who) { if (who === 'opp') FX.hit(); else FX.hurt(); const s = el.querySelector('.spr.' + who); s.classList.remove('hit'); void s.offsetWidth; s.classList.add('hit'); },
+    // impact : flash blanc, micro-arrêt (hit-stop) puis secousse du portrait ; dmg affiché en chiffre flottant
+    hit(who, dmg, big) {
+      if (who === 'opp') FX.hit(big); else FX.hurt();
+      const s = el.querySelector('.spr.' + who);
+      s.classList.remove('hit'); s.classList.add('wh');
+      setTimeout(() => { s.classList.remove('wh'); void s.offsetWidth; s.classList.add('hit'); }, big ? 140 : 90);
+      if (dmg) float(who, '−' + Math.round(dmg), big ? 'big' : '');
+      if (big) { el.classList.remove('kick'); void el.offsetWidth; el.classList.add('kick'); }
+    },
+    float,
+    banner(text) {
+      const b = document.createElement('div'); b.className = 'bban'; b.textContent = text;
+      el.appendChild(b); setTimeout(() => b.remove(), 1600);
+    },
     close() { el.remove(); },
   };
 }
@@ -74,7 +92,7 @@ Battle.nego = async function (propId) {
       res = Math.max(0, res - 4); cred -= 6; upd();
       return null;
     }
-    cred -= 22; res = Math.min(resMax, res + 6); scr.hit('me'); upd();
+    cred -= 22; res = Math.min(resMax, res + 6); scr.hit('me', 22); upd();
     await UI.say(p.seller.name, 'Vous vous moquez de moi ? C\'est insultant !');
     return null;
   };
@@ -114,10 +132,14 @@ Battle.nego = async function (propId) {
       dmg = Math.round(dmg * mult * (0.85 + Math.random() * 0.3));
       await UI.say(G.s.name, battleLine(m, p, ps));
       res = Math.max(0, res - dmg); cred = Math.min(100, cred + credDelta);
-      if (dmg) scr.hit('opp');
+      const big = mult > 1.2 && dmg > 0;
+      if (dmg) scr.hit('opp', dmg, big);
+      if (big) scr.banner('Argument décisif !');
+      if (credDelta > 0) scr.float('me', '+' + credDelta, 'up');
+      else if (credDelta < 0) scr.float('me', String(credDelta), '');
       upd();
       if (m === 'ecoute' && !revealed) { revealed = true; await UI.say(null, `Profil du vendeur : ${prof.label}. ${prof.hint}`); }
-      if (mult > 1.2 && dmg) { FX.hit(true); await UI.say(null, "C'est super efficace !"); }
+      if (big) await UI.say(null, "C'est super efficace !");
       else if (mult < 1 || !dmg) await UI.say(null, "Ce n'est pas très efficace…");
       if (m === 'rapide') await UI.say(null, 'Attention : tu t\'engages à acheter sans condition suspensive de prêt. Si ton financement échoue, tu paieras la clause pénale (10 %).');
     }
@@ -126,7 +148,7 @@ Battle.nego = async function (propId) {
     const atk = sellerMove(p, boss, kaizo);
     await UI.say(atk.who || p.seller.name, atk.text);
     cred -= atk.cred || 0; res = Math.min(resMax, res + (atk.res || 0));
-    if (atk.cred) scr.hit('me');
+    if (atk.cred) scr.hit('me', atk.cred);
     upd();
   }
   scr.close();
@@ -169,8 +191,8 @@ Battle.quiz = async function (n = 5) {
   await UI.say('Hugo', "Un duel ! Le premier qui se plante sur les bases du métier paie les cafés.");
   for (const q of qs) {
     const i = await UI.choose(q.q, q.a, { cancel: false, who: 'Hugo' });
-    if (i === q.ok) { hp -= 25; scr.hit('opp'); scr.set(hp, me); await UI.say(null, 'Bonne réponse ! Hugo transpire.'); }
-    else { me -= 25; scr.hit('me'); scr.set(hp, me); await UI.say(null, `Raté ! La bonne réponse était : ${q.a[q.ok]}.`); }
+    if (i === q.ok) { hp -= 25; scr.hit('opp', 25); scr.set(hp, me); await UI.say(null, 'Bonne réponse ! Hugo transpire.'); }
+    else { me -= 25; scr.hit('me', 25); scr.set(hp, me); await UI.say(null, `Raté ! La bonne réponse était : ${q.a[q.ok]}.`); }
     if (hp <= 0 || me <= 0) break;
   }
   scr.close();
