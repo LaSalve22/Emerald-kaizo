@@ -629,10 +629,15 @@ async function panelFinances() {
 
 async function panelOps() {
   const ids = Object.keys(G.s.props).filter(id => G.s.props[id].status !== 'hidden');
-  await UI.panel('Mes biens et opérations', `<div class="cards">${ids.map(id => {
+  const can = !IV.active && E.scene && E.scene.id === 'town';
+  const go = await UI.panel('Mes biens et opérations', `<div class="cards">${ids.map(id => {
     const p = PDEF(id), ps = G.s.props[id];
-    return `<div class="card2"><h3>${esc(p.name)}</h3><p>${STATUS[ps.status]} · ${ps.deal ? 'accord ' + eur(ps.deal) : 'affiché ' + eur(ps.ask)}${ps.result ? ` · marge ${eur(ps.result.profit)}` : ''}</p><p class="muted">${esc(BMAP[p.building].name)}${p.offMarket ? ' · off-market' : ''}</p>${['perdu', 'vendu'].includes(ps.status) ? '' : `<button data-f data-id="${id}">Dossier et bilan</button>`}</div>`;
-  }).join('')}</div>`, body => body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => panelProp(b.dataset.id))));
+    return `<div class="card2"><h3>${esc(p.name)}</h3><p>${STATUS[ps.status]} · ${ps.deal ? 'accord ' + eur(ps.deal) : 'affiché ' + eur(ps.ask)}${ps.result ? ` · marge ${eur(ps.result.profit)}` : ''}</p><p class="muted">${esc(BMAP[p.building].name)}${p.offMarket ? ' · off-market' : ''}</p>${['perdu', 'vendu'].includes(ps.status) ? '' : `<button data-f data-id="${id}">Dossier et bilan</button>`}${can && GOTO_ST.includes(ps.status) ? ` <button data-f data-go="${id}">Y aller (≈ ${travelMin(id)} min)</button>` : ''}</div>`;
+  }).join('')}</div>`, (body, finish) => {
+    body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => panelProp(b.dataset.id)));
+    body.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => finish(b.dataset.go)));
+  });
+  if (go) await travelTo(go);
 }
 
 async function panelJournal(tab = 'ev') {
@@ -762,8 +767,23 @@ async function panelCarte() {
     const x = (E.player.x + 0.5) * T * k, y = (E.player.y + 0.5) * T * k;
     c.fillStyle = '#2f8cff'; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
   }
-  await UI.panel(`Plan de ${TOWN}`, `<img class="carte" src="${cv.toDataURL('image/jpeg', 0.85)}" alt="Plan de la ville">
-    <p class="muted"><span style="color:#2f8cff">●</span> toi · <span style="color:#f5c542">●</span> tes opérations · <span style="color:#ff7a59">●</span> biens à vendre. À l'est, le quartier des Salins et son phare : beaucoup de petits biens pour démarrer.</p>`);
+  // tes biens en cours : liste de raccourcis et ronds jaunes cliquables sur le plan
+  const ops = myOps(), can = !IV.active && E.scene && E.scene.id === 'town';
+  const marks = ops.map(id => { const b = BMAP[PDEF(id).building]; return { id, x: (b.x + b.w / 2) * T * k, y: (b.y + b.h / 2) * T * k }; });
+  const list = !ops.length ? '<p class="muted">Aucun bien en cours. Dès qu\'une offre est acceptée, le bien apparaît ici : un toucher et tu y es.</p>'
+    : `<div class="goto"><h3>Mes biens : y aller directement</h3>${ops.map(id => `<button data-f data-go="${id}" class="st-${G.s.props[id].status}"${can ? '' : ' disabled'}><i></i><b>${esc(PDEF(id).short)}</b><span>${STATUS[G.s.props[id].status]}</span><em>≈ ${travelMin(id)} min</em></button>`).join('')}</div>`;
+  const go = await UI.panel(`Plan de ${TOWN}`, `<img class="carte" src="${cv.toDataURL('image/jpeg', 0.85)}" alt="Plan de la ville">
+    <p class="muted"><span style="color:#2f8cff">●</span> toi · <span style="color:#f5c542">●</span> tes opérations${ops.length && can ? ' (touche un rond jaune pour y aller)' : ''} · <span style="color:#ff7a59">●</span> biens à vendre. À l'est, le quartier des Salins et son phare : beaucoup de petits biens pour démarrer.</p>${list}`, (body, finish) => {
+    body.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => finish(b.dataset.go)));
+    const img = body.querySelector('.carte');
+    if (can && marks.length) img.addEventListener('click', e => {
+      const r = img.getBoundingClientRect(), f = W / r.width, px = (e.clientX - r.left) * f, py = (e.clientY - r.top) * f;
+      let best = null, bd = 18 * Math.max(1, f * 0.6);
+      for (const m of marks) { const d = Math.hypot(m.x - px, m.y - py); if (d < bd) { bd = d; best = m; } }
+      if (best) finish(best.id);
+    });
+  });
+  if (go) await travelTo(go);
 }
 
 async function panelOptions() {
@@ -950,19 +970,42 @@ function startWorld() {
   PALS.me = PALS[s.look];
   spawnTownsfolk();
   E.isBlocked = () => UI.active() || G.busy > 0;
-  E.onDoor = id => G.run(async () => {
-    if (id === 'exit') return endVisit();
-    G.s.min = Math.min(1439, G.s.min + 15); G.hud();
-    UI.scene(sceneFor(id));
-    try { await ((BMAP[id].noEnter || !id.startsWith('p_') && !id.startsWith('s_')) ? (PLACES[id] ? PLACES[id]() : UI.say(null, BMAP[id].name)) : propDoor(id)); }
-    finally { UI.scene(null); }
-  });
+  E.onDoor = id => G.run(() => enterBuilding(id));
   E.onTalk = n => G.run(() => n.id === 'seller' ? sellerTalk() : talk(n));
   E.onLocation = label => { if (UI.locEl.textContent !== label) { UI.locEl.textContent = label; UI.locEl.classList.toggle('on', !!label); } };
   E.onFrame = clockFrame;
   E.env.min = s.min; E.env.weather = G.weather();
   G.hud(); G.refreshSigns();
   document.getElementById('hud').hidden = false;
+}
+
+// entrer dans un bâtiment (par sa porte ou par le voyage rapide du plan)
+async function enterBuilding(id) {
+  if (id === 'exit') return endVisit();
+  G.s.min = Math.min(1439, G.s.min + 15); G.hud();
+  UI.scene(sceneFor(id));
+  try { await ((BMAP[id].noEnter || !id.startsWith('p_') && !id.startsWith('s_')) ? (PLACES[id] ? PLACES[id]() : UI.say(null, BMAP[id].name)) : propDoor(id)); }
+  finally { UI.scene(null); }
+}
+
+// ---------- voyage rapide vers ses biens (plan, « Mes biens ») ----------
+const GOTO_ST = ['accord', 'compromis', 'detenu', 'travaux', 'vente'];
+const myOps = () => Object.keys(G.s.props).filter(id => GOTO_ST.includes(G.s.props[id].status) && PDEF(id) && BMAP[PDEF(id).building]);
+// durée du trajet à pied, en minutes de jeu (une demi-minute par case, 5 min au moins)
+function travelMin(id) {
+  const [x, y] = spotOf(PDEF(id).building, 0);
+  const inTown = E.scene && E.scene.id === 'town';
+  const steps = inTown ? E.path(E.player.x, E.player.y, x, y) : null;
+  return Math.max(5, Math.round((steps ? steps.length : 40) * 0.5));
+}
+async function travelTo(id) {
+  if (IV.active || !E.scene || E.scene.id !== 'town') return;
+  const bid = PDEF(id).building, [x, y] = spotOf(bid, 0), m = travelMin(id);
+  G.s.min = Math.min(1439, G.s.min + m); E.env.min = G.s.min;
+  await E.transition(() => { E.setScene(Town.scene(), x, y, 1, E.npcs); });
+  G.hud();
+  UI.toast(`${PDEF(id).short} · ${m} min de trajet`);
+  await enterBuilding(bid);
 }
 
 async function saveNow() {

@@ -131,6 +131,45 @@ const shot = (p, n) => p.screenshot({ path: path.join(out, n) });
   // 9. ancienne sauvegarde sans heure : migrée
   const mig = await p.evaluate(() => { const s = JSON.parse(JSON.stringify(G.s)); delete s.min; delete s.ev; const k = G.s; G.s = s; G.migrate(); const r = [G.s.min, G.s.ev]; G.s = k; return r; });
   if (mig[0] !== 480 || mig[1] !== null) fail('migration ' + mig);
+  // 9b. voyage rapide vers ses biens depuis le plan et depuis « Mes biens »
+  const ops = await p.evaluate(() => {
+    const ids = Object.keys(G.s.props).filter(k => PROPS[k] && ['listed', 'hidden'].includes(G.s.props[k].status)).slice(0, 2);
+    Object.assign(G.s.props[ids[0]], { status: 'compromis', deal: G.s.props[ids[0]].ask, c: { fin: { status: 'pending' }, conds: [] } }); Object.assign(G.s.props[ids[1]], { status: 'accord', deal: G.s.props[ids[1]].ask });
+    E.setScene(Town.scene(), 5, 9, 0, E.npcs);
+    G.s.min = 600; E.env.min = 600; G.s.sleepAsk = G.s.day;
+    G.run(panelCarte);
+    return ids.map(k => [k, PDEF(k).building]);
+  });
+  await p.waitForTimeout(600);
+  const btns = await p.$$eval('.goto [data-go]', l => l.map(b => b.innerText.replace(/\s+/g, ' ')));
+  console.log('raccourcis du plan :', btns);
+  if (btns.length !== 2) fail('liste des biens sur le plan');
+  await shot(p, 'l3-07-plan.png');
+  await p.tap(`.goto [data-go="${ops[0][0]}"]`); await p.waitForTimeout(1400);
+  const t1 = await p.evaluate(b => { const [x, y] = spotOf(b, 0); return { at: E.player.x === x && E.player.y === y, min: G.s.min, panel: !!document.querySelector('.panel .carte'), menu: !!document.querySelector('.choose, .dlg') }; }, ops[0][1]);
+  console.log('voyage par la liste :', JSON.stringify(t1));
+  if (!t1.at || t1.min < 605 || t1.panel || !t1.menu) fail('voyage rapide (liste)');
+  await shot(p, 'l3-08-arrivee.png');
+  await p.evaluate(() => { UI.stack.slice().reverse().forEach(l => l.el.remove()); UI.stack.length = 0; document.querySelectorAll('.scene').forEach(x => x.remove()); G.busy = 0; E.setScene(Town.scene(), 5, 9, 0, E.npcs); G.run(panelCarte); });
+  await p.waitForTimeout(600);
+  // toucher le rond jaune du second bien sur l'image du plan
+  await p.evaluate(b => {
+    const img = document.querySelector('.carte'), r = img.getBoundingClientRect(), B = BMAP[b], k = 760 / (MW * 16);
+    const x = r.left + (B.x + B.w / 2) * 16 * k * r.width / 760, y = r.top + (B.y + B.h / 2) * 16 * k * r.width / 760;
+    img.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true }));
+  }, ops[1][1]);
+  await p.waitForTimeout(1400);
+  const t2 = await p.evaluate(b => { const [x, y] = spotOf(b, 0); return E.player.x === x && E.player.y === y; }, ops[1][1]);
+  console.log('voyage par le rond jaune :', t2);
+  if (!t2) fail('voyage rapide (rond jaune)');
+  await p.evaluate(() => { UI.stack.slice().reverse().forEach(l => l.el.remove()); UI.stack.length = 0; document.querySelectorAll('.scene').forEach(x => x.remove()); G.busy = 0; E.setScene(Town.scene(), 5, 9, 0, E.npcs); G.run(panelOps); });
+  await p.waitForTimeout(500);
+  await p.tap(`.card2 [data-go="${ops[0][0]}"]`); await p.waitForTimeout(1400);
+  const t3 = await p.evaluate(b => { const [x, y] = spotOf(b, 0); return E.player.x === x && E.player.y === y; }, ops[0][1]);
+  console.log('voyage depuis Mes biens :', t3);
+  if (!t3) fail('voyage rapide (Mes biens)');
+  await p.evaluate(() => { UI.stack.slice().reverse().forEach(l => l.el.remove()); UI.stack.length = 0; document.querySelectorAll('.scene').forEach(x => x.remove()); G.busy = 0; });
+
   await p.evaluate(() => G.save());
   await p.waitForTimeout(300);
 

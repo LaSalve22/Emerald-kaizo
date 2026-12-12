@@ -59,6 +59,6 @@ node tests/save.js           # sauvegarde en ligne simulée, rechargement de la 
 node tests/visit.js          # visite d'un bien : constats, vendeur, plan, options, devis, sortie (Playwright)
 node tests/lot1.js           # iPhone simulé : son, tutoriel, toucher-pour-aller, célébration, négociation, 3 emplacements (Playwright)
 node tests/lot2.js           # négociation avec un agent, honoraires, promesse de mandat, XP/niveaux/compétences/badges, Carrière, historique (Playwright)
-node tests/lot3.js           # iPhone simulé : horloge, nuit et lumières, météo, routines, rumeur, vide-maison, coucher, titre animé (Playwright)
+node tests/lot3.js           # iPhone simulé : horloge, nuit et lumières, météo, routines, rumeur, vide-maison, coucher, voyage rapide depuis le plan, titre animé (Playwright)
 node tests/v3.js             # petits biens, intérieurs atteignables, conditions suspensives, précommercialisation, mini-jeux (Playwright)
 ```

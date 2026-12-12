@@ -124,6 +124,7 @@ RPG de poche en pixel art 16 bits, façon console portable. On incarne un aspira
 - Routines des 5 habitants (marché, boulangerie, café, mairie, quai, plage…), trajets à pied, retour chez soi la nuit (Inès reste sur le quai jusqu'à 23 h 30), répliques selon le lieu et l'heure.
 - Événements de quartier, au plus un par jour : rumeur au café (le bien passe en vendeur pressé : plancher −4 %, noté au journal), nouveau panneau « À vendre » signalé, vide-maison (chiner : confiance d'un contact ou tuyau DVF, XP). Repère « ! » sur la carte.
 - Écran titre vivant : panoramique, reflets sur l'eau, mouettes, passants LPC sur le quai, teinte selon l'heure réelle, carte « Continuer » (titre, niveau, date, trésorerie, biens).
+- Voyage rapide : le plan liste tes biens en cours (offre acceptée, compromis, acquis, travaux, en vente) avec la durée du trajet ; un toucher sur la liste ou sur un rond jaune t'amène devant la porte (une demi-minute de jeu par case, 5 min au moins) et ouvre le menu du bien. Même raccourci « Y aller » dans « Mes biens et bilans ».
 - Performances : compteur `?fps`, halos et brume en images mises en cache, pluie sans allocation, allègement automatique sous 40 images/s, sprites et décors chargés progressivement.
 
 ## Suite prévue
